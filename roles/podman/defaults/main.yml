@@ -9,8 +9,8 @@ podman_enabled: false
 # The edition the host already carries. This collection owns no identity: it
 # installs on an edition, never chooses or writes one. The variable has no
 # entry here on purpose — a declared value is validated against the `choices`
-# of `meta/argument_specs.yml` (`server` today), and an absent one fails the
-# role's first task with a message that says what to declare.
+# of `meta/argument_specs.yml` (`server` or `workstation`), and an absent one
+# fails the role's first task with a message that says what to declare.
 
 podman_user: "{{ account_name | default('container') }}"
 
