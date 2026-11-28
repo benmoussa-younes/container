@@ -1,6 +1,6 @@
 # Container
 
-[![Release](https://img.shields.io/badge/release-0.3.0-blue)](https://github.com/benmoussa-younes/container/releases/tag/v0.3.0)
+[![Release](https://img.shields.io/badge/release-0.3.1-blue)](https://github.com/benmoussa-younes/container/releases/tag/v0.3.1)
 [![Licence](https://img.shields.io/badge/licence-AGPL--3.0--or--later-blue)](LICENSE)
 [![CI](https://github.com/benmoussa-younes/container/actions/workflows/ci.yml/badge.svg)](https://github.com/benmoussa-younes/container/actions/workflows/ci.yml)
 
@@ -119,24 +119,24 @@ collection.
 From the release tarball (the collection is published on GitHub, not Galaxy):
 
 ```sh
-ansible-galaxy collection install benmoussa-container-0.3.0.tar.gz
+ansible-galaxy collection install benmoussa-container-0.3.1.tar.gz
 ```
 
 Or, from the signed tag:
 
 ```sh
 ansible-galaxy collection install \
-  git+https://github.com/benmoussa-younes/container.git,v0.3.0
+  git+https://github.com/benmoussa-younes/container.git,v0.3.1
 ```
 
-The release also carries `container-0.3.0-src.tar.gz` (the source tree with the
+The release also carries `container-0.3.1-src.tar.gz` (the source tree with the
 example inventory and the repository tooling) and `SHA256SUMS`. Verify the
 checksums before installing:
 
 ```sh
 sha256sum -c SHA256SUMS
 gpg --verify SHA256SUMS.asc SHA256SUMS   # when the release carries the maintainer's signature
-gh attestation verify benmoussa-container-0.3.0.tar.gz --repo benmoussa-younes/container
+gh attestation verify benmoussa-container-0.3.1.tar.gz --repo benmoussa-younes/container
 ```
 
 ## Usage
@@ -404,10 +404,11 @@ defaults are on. Empty it deliberately if a site needs one.
 ## Project status
 
 `0.3.0` plans the subordinate IDs the edition collections used to own and
-refuses an unsupported host edition; `0.1.0` was the first release. Debian is
-the only supported base; a newer Debian release is added when the Server
-collection declares it. The product is maintained by one author; there is no
-support contract, service level or warranty, express or implied (see
+refuses an unsupported host edition; `0.3.1` adds the declared `[[registry]]`
+blocks; `0.1.0` was the first release. Debian is the only supported base; a
+newer Debian release is added when the Server collection declares it. The
+product is maintained by one author; there is no support contract, service
+level or warranty, express or implied (see
 [`CONTRIBUTING.md`](https://github.com/benmoussa-younes/container/blob/main/CONTRIBUTING.md) and [`SECURITY.md`](https://github.com/benmoussa-younes/container/blob/main/SECURITY.md)).
 
 ## Forking
