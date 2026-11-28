@@ -2,8 +2,23 @@
 #
 # Podman uses this file in place of the host-wide `/etc/containers/registries.conf`
 # for this account (`man 5 containers-registries.conf`), so the list is
-# complete: a mirror or an insecure registry the host declares is not inherited.
+# complete: a mirror or an insecure registry the host declares is not inherited,
+# and the site declares it in `podman_registry_blocks` instead.
 # `short-name-mode = "enforcing"` refuses an ambiguous short name outside a
 # terminal instead of silently picking the first search registry.
 unqualified-search-registries = {{ podman_registries | to_json }}
 short-name-mode = "{{ podman_short_name_mode }}"
+{% for block in podman_registry_blocks | default([]) %}
+[[registry]]
+location = {{ block.location | string | to_json }}
+{% if block.insecure | default(false) %}
+insecure = true
+{% endif %}
+{% if block.blocked | default(false) %}
+blocked = true
+{% endif %}
+{% for mirror in block.mirrors | default([]) %}
+[[registry.mirror]]
+location = {{ mirror | string | to_json }}
+{% endfor %}
+{% endfor %}
