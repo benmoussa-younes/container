@@ -10,9 +10,9 @@ declarations run on. The product owns the engine, the generator's input and the
 base; the definitions themselves — ports, volumes, networks, secrets — remain
 the site's.
 
-It installs on a host that already carries an edition — Server Edition today;
-a Workstation Edition host is refused — and it **writes no host identity**: no `os-release` of
-its own, no login banner, no boot splash, no version line of its own. The one
+It installs on a host that already carries an edition — Server Edition or
+Workstation Edition — and it **writes no host identity**: no `os-release` of its
+own, no login banner, no boot splash, no version line of its own. The one
 account it creates is the engine's own, and the site declares its name, UID and
 GID. The edition says what the machine is; this collection says what it runs.
 It is shipped as the collection `benmoussa.container`.
@@ -98,8 +98,8 @@ It is shipped as the collection `benmoussa.container`.
 
 ## Requirements
 
-- a target running **Debian 13** (`trixie`), the release the supported edition
-  runs today, with the engine packages taken from the distribution;
+- a target running **Debian 13** (`trixie`), the release the supported editions
+  run today, with the engine packages taken from the distribution;
 - `ansible-core` **2.20 or later, below 2.23** on the controller, with SSH access to the
   target;
 - no pre-existing account: the collection creates the engine's own login
