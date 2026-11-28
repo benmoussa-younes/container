@@ -7,8 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-28
+
 ### Added
 
+- `podman`: the subordinate ID ranges are planned before they are written, by
+  `roles/podman/files/subid-plan.awk`. The plan refuses a range another account
+  holds, a range shorter than `podman_subuid_count`, a range in one file only,
+  two ranges in one file, and a host that delegates `subid` to an NSS provider;
+  it adds the first free block at or after `podman_subuid_start` when the account
+  has none, and it never overwrites. A candidate must also avoid every UID and
+  GID that `/etc/passwd` and `/etc/group` declare, and the count is capped at
+  1 048 576. A host whose accounts or subordinate ranges come from an NSS
+  provider is refused, because the plan reads the files.
+- `podman`: `podman_subuid_repair` (false by default) is the one repair the role
+  accepts: it removes this account's unusable ranges, then adds the block the
+  plan names.
+- `podman`: `podman_system_migrate` runs `podman system migrate` as the owning
+  account after a change, and the kernel's `/proc/self/uid_map` and `gid_map` are
+  read back and asserted against the planned block.
+- `podman`: the host's base is asserted before anything is written (Debian 13
+  read from `/etc/debian_version`, systemd, cgroup v2). The edition brands
+  `/etc/os-release`, so `ansible_distribution_version` reads the edition's own
+  `1.0` and is not used.
+- `podman`: `catatonit` is installed. The Quadlet default `RunInit=true` needs it
+  and Debian lists it as a *Recommends* of `podman`, so a host that installs no
+  recommends started no container.
+- gate: the planner is proven against twenty fixture host cases, including a
+  host UID inside the candidate block and a malformed line, and
+  `tests/playbooks/subid.yml` runs the role's own decision tasks and its four
+  refusals without root, in ten plays; `tests/inventories/sandbox/` converges
+  the collection on the test host with its configuration relocated under
+  `/var/tmp`.
+- gate: every defect line carries at most ten lines of a failed command's output.
+- gate and CI: `scripts check --deny-warnings`, `--module` for the modules, and
+  `scripts run --no-warnings` for the gate.
 - `account`: the collection creates the login account the rootless engine runs
   as, so a host needs no pre-existing human. The defaults are `container` with
   uid/gid 1500, the distribution's home for that name and `/bin/bash`; the name,
@@ -45,8 +78,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   than v2 and a network backend other than netavark, instead of reading only the
   rootless flag.
 
+### Fixed
+
+- a subordinate range that another account also held was accepted in silence,
+  while `roles/podman/defaults/main.yml` and `SECURITY.md` claimed a collision
+  was a hard failure;
+- `usermod` was called with the same hard-coded 100000 block for every account,
+  so two engines on one host collided;
+- nothing read back the mapping the kernel installed, so a file the engine
+  ignored passed the run;
+- `release.scs` computed its program name in a helper, which raised
+  `SCRIPTS-LINT-0004`; each call site now passes a literal `run_request`.
+
 ### Changed
 
+- `SECURITY.md` states the mechanisms that actually isolate a container (no LSM
+  confines a rootless container on Debian 13) and the risk of the socket the
+  role enables.
 - `podman`: `container_host_edition` now accepts `workstation` as well as
   `server`. A workstation installs the same rootless engine and the same
   hardening for the dedicated account; a site that develops on it relaxes the
@@ -113,58 +161,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README no longer asks for an existing human account, and the sandbox
   inventory no longer asks the owner to create its account by hand.
 
-## [0.3.0] - 2026-11-27
+### Migration
 
-### Added
-
-- `podman`: the subordinate ID ranges are planned before they are written, by
-  `roles/podman/files/subid-plan.awk`. The plan refuses a range another account
-  holds, a range shorter than `podman_subuid_count`, a range in one file only,
-  two ranges in one file, and a host that delegates `subid` to an NSS provider;
-  it adds the first free block at or after `podman_subuid_start` when the account
-  has none, and it never overwrites. A candidate must also avoid every UID and
-  GID that `/etc/passwd` and `/etc/group` declare, and the count is capped at
-  1 048 576. A host whose accounts or subordinate ranges come from an NSS
-  provider is refused, because the plan reads the files.
-- `podman`: `podman_subuid_repair` (false by default) is the one repair the role
-  accepts: it removes this account's unusable ranges, then adds the block the
-  plan names.
-- `podman`: `podman_system_migrate` runs `podman system migrate` as the owning
-  account after a change, and the kernel's `/proc/self/uid_map` and `gid_map` are
-  read back and asserted against the planned block.
-- `podman`: the host's base is asserted before anything is written (Debian 13
-  read from `/etc/debian_version`, systemd, cgroup v2). The edition brands
-  `/etc/os-release`, so `ansible_distribution_version` reads the edition's own
-  `1.0` and is not used.
-- `podman`: `catatonit` is installed. The Quadlet default `RunInit=true` needs it
-  and Debian lists it as a *Recommends* of `podman`, so a host that installs no
-  recommends started no container.
-- gate: the planner is proven against fourteen fixture host states (including a
-  host UID inside the candidate block and a malformed line), and
-  `tests/playbooks/subid.yml` runs the role's own decision tasks and both
-  refusals without root. `tests/inventories/sandbox/` converges the collection
-  on the test host with its configuration relocated under `/var/tmp`.
-- gate: every defect line carries at most ten lines of a failed command's output.
-- gate and CI: `scripts check --deny-warnings`, `--module` for the modules, and
-  `scripts run --no-warnings` for the gate.
-
-### Fixed
-
-- a subordinate range that another account also held was accepted in silence,
-  while `roles/podman/defaults/main.yml` and `SECURITY.md` claimed a collision
-  was a hard failure;
-- `usermod` was called with the same hard-coded 100000 block for every account,
-  so two engines on one host collided;
-- nothing read back the mapping the kernel installed, so a file the engine
-  ignored passed the run;
-- `release.scs` computed its program name in a helper, which raised
-  `SCRIPTS-LINT-0004`; each call site now passes a literal `run_request`.
-
-### Changed
-
-- `SECURITY.md` states the mechanisms that actually isolate a container (no LSM
-  confines a rootless container on Debian 13) and the risk of the socket the
-  role enables.
+- From `0.2.0`: nothing to do by hand on a host the role manages. The role
+  moves the engine's configuration into the account's home and removes the four
+  host-wide drop-ins it or the retired edition roles wrote, so exactly one file
+  owns each configuration.
+- A mirror or an insecure registry declared host-wide under `/etc/containers`
+  is no longer inherited: the account's `registries.conf` replaces the
+  host-wide file, and the role renders only `unqualified-search-registries`
+  from `podman_registries`; `policy.json` accepts only those registries. The
+  role has no variable for a `[[registry]]` block yet.
+- `podman_user` defaults to `account_name` (`container`). A site that keeps its
+  own engine account sets `account_enabled: false` and `podman_user`; a host
+  that already holds a `container` account with another UID or GID fails the
+  run until the declared numbers match (`account_uid`, `account_gid`), because
+  the role never rewrites an existing identity.
+- `container_host_edition` now accepts `workstation`; a site that develops on
+  the host relaxes the defaults it needs (`podman_read_only`,
+  `quadlet_image_digest_required`, ...) through the role's variables instead of
+  declaring a second profile.
 
 ## [0.2.0] - 2026-11-21
 
@@ -256,7 +272,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The configuration drop-ins are named `99-container-podman.conf`, so the
   collection does not collide with a site's own Podman configuration.
 
-[Unreleased]: https://github.com/benmoussa-younes/container/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/container/compare/v0.3.0...HEAD
 [0.3.0]: https://github.com/benmoussa-younes/container/releases/tag/v0.3.0
 [0.2.0]: https://github.com/benmoussa-younes/container/releases/tag/v0.2.0
 [0.1.0]: https://github.com/benmoussa-younes/container/releases/tag/v0.1.0
