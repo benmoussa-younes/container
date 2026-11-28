@@ -9,8 +9,8 @@ podman_enabled: false
 # The edition the host already carries. This collection owns no identity: it
 # installs on an edition, never chooses or writes one. The variable has no
 # entry here on purpose — a declared value is validated against the `choices`
-# of `meta/argument_specs.yml` (`server` today), and an absent one fails the
-# role's first task with a message that says what to declare.
+# of `meta/argument_specs.yml` (`server` or `workstation`), and an absent one
+# fails the role's first task with a message that says what to declare.
 
 podman_user: "{{ account_name | default('container') }}"
 
@@ -32,6 +32,12 @@ podman_registries:
   - docker.io
 podman_short_name_mode: enforcing
 
+# `[[registry]]` blocks for the account's `registries.conf`: a mirror, an
+# insecure endpoint or a blocked registry, which the search list cannot
+# express. Each entry takes `location` (required), `insecure`, `blocked` and
+# `mirrors` (the locations tried before the registry itself).
+podman_registry_blocks: []
+
 # Rootless Podman clones an unprivileged user namespace for every container, and
 # a hardened host disables them (`60-hardening.conf` in the Server collection).
 # This drop-in loads after that file and re-enables the setting on a host that
@@ -46,8 +52,8 @@ podman_userns_sysctl: /etc/sysctl.d/62-podman-userns.conf
 # on 5.4.2). The product configures one rootless account, so it writes there and
 # never into `/etc/containers`: root and every other user keep their own
 # engine. The account's `registries.conf` is complete: a mirror or an insecure
-# registry the host declares in `/etc` is not inherited, and the role has no
-# variable for one yet — `podman_registries` renders the search list only.
+# registry the host declares in `/etc` is not inherited, and the site declares
+# one in `podman_registry_blocks`.
 #
 # The account's home is read from its passwd record at role start (see the
 # tasks). The empty default keeps argument validation from templating a fact
