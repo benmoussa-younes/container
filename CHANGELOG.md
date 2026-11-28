@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `podman`: `podman_registry_blocks` declares `[[registry]]` entries for the
+  account's `registries.conf`: a `location` (required), `insecure`, `blocked`
+  and `mirrors`. Until now the role wrote only the search list, so a host that
+  declared a mirror or an insecure registry in `/etc/containers` lost it when
+  the account's complete file replaced the host-wide one. The argument spec
+  refuses a block without a location, and the gate renders the three shapes
+  from the template.
+
 ## [0.3.0] - 2026-11-28
 
 ### Added

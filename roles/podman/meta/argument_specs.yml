@@ -53,6 +53,37 @@ argument_specs:
         description: >-
           How an ambiguous short image name resolves. `enforcing` refuses it
           outside a terminal instead of picking the first search registry.
+      podman_registry_blocks:
+        type: list
+        elements: dict
+        required: false
+        description: >-
+          `[[registry]]` blocks for the account's `registries.conf`: a mirror,
+          an insecure endpoint or a blocked registry, which the search list
+          cannot express.
+        options:
+          location:
+            type: str
+            required: true
+            description: The registry this block describes, `host[:port][/path]`.
+          insecure:
+            type: bool
+            required: false
+            default: false
+            description: >-
+              Accept this registry over plain HTTP, or without TLS
+              verification.
+          blocked:
+            type: bool
+            required: false
+            default: false
+            description: Refuse every pull from this registry.
+          mirrors:
+            type: list
+            elements: str
+            required: false
+            default: []
+            description: The locations tried before the registry itself.
       podman_config_dir:
         type: str
         required: false

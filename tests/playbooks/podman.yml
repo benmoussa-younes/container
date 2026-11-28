@@ -94,6 +94,41 @@
       vars:
         podman_rendered_registries: "{{ podman_proof_files.results[1].content | b64decode }}"
 
+    - name: Registry blocks are declared
+      ansible.builtin.set_fact:
+        podman_registry_blocks:
+          - location: registry.lan:5000
+            insecure: true
+          - location: docker.io
+            mirrors:
+              - mirror.example.com/docker.io
+          - location: blocked.example.com
+            blocked: true
+
+    - name: The registries are rendered with the blocks
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../../roles/podman/templates/registries.conf.j2"
+        dest: "{{ podman_proof }}/registries-blocks.conf"
+        mode: "0644"
+
+    - name: The blocks are written as Podman reads them
+      ansible.builtin.assert:
+        that:
+          - podman_rendered_blocks is search('(?m)^unqualified-search-registries = \["docker\.io"\]$')
+          - podman_rendered_blocks is search('(?m)^\[\[registry\]\]$')
+          - podman_rendered_blocks is search('(?m)^location = "registry\.lan:5000"$')
+          - podman_rendered_blocks is search('(?m)^insecure = true$')
+          - podman_rendered_blocks is search('(?m)^\[\[registry\.mirror\]\]$')
+          - podman_rendered_blocks is search('(?m)^location = "mirror\.example\.com/docker\.io"$')
+          - podman_rendered_blocks is search('(?m)^blocked = true$')
+          - podman_rendered_blocks.count('[[registry]]') == 3
+          - podman_rendered_blocks.count('[[registry.mirror]]') == 1
+          - podman_rendered_blocks.count('insecure = true') == 1
+          - podman_rendered_blocks.count('blocked = true') == 1
+        fail_msg: "{{ podman_rendered_blocks }}"
+      vars:
+        podman_rendered_blocks: "{{ lookup('file', podman_proof ~ '/registries-blocks.conf') }}"
+
     - name: The image policy is the product's
       ansible.builtin.assert:
         that:
@@ -150,3 +185,36 @@
     podman_userns_sysctl: /tmp/opencode/podman-proof-workstation/62-podman-userns.conf
   roles:
     - role: podman
+
+# The proof fails when the role accepts the block: the `fail` it reaches then
+# carries a message that does not contain the argument spec's refusal text, so
+# the `rescue` assert goes red.
+- name: A registry block without a location is refused
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    container_host_edition: server
+    podman_enabled: false
+    podman_userns_sysctl: /tmp/opencode/podman-proof-block/62-podman-userns.conf
+  tasks:
+    # The first play leaves `podman_registry_blocks` as a fact for this host,
+    # and `set_fact` outranks a play variable: the invalid value is set here.
+    - name: The block without a location is declared
+      ansible.builtin.set_fact:
+        podman_registry_blocks:
+          - insecure: true
+
+    - name: The role refuses the block
+      block:
+        - name: The role is applied
+          ansible.builtin.include_role:
+            name: podman
+        - name: The run reached the tasks
+          ansible.builtin.fail:
+            msg: the argument spec accepted the malformed block
+      rescue:
+        - name: The refusal names the missing key
+          ansible.builtin.assert:
+            that:
+              - "ansible_failed_result.msg is search('missing required arguments: location')"
