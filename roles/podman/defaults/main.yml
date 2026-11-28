@@ -46,8 +46,8 @@ podman_userns_sysctl: /etc/sysctl.d/62-podman-userns.conf
 # on 5.4.2). The product configures one rootless account, so it writes there and
 # never into `/etc/containers`: root and every other user keep their own
 # engine. The account's `registries.conf` is complete: a mirror or an insecure
-# registry the host declares in `/etc` is not inherited, and belongs in
-# `podman_registries` and the policy below.
+# registry the host declares in `/etc` is not inherited, and the role has no
+# variable for one yet — `podman_registries` renders the search list only.
 #
 # The account's home is read from its passwd record at role start (see the
 # tasks). The empty default keeps argument validation from templating a fact
