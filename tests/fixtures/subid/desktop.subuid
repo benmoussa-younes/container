@@ -1,0 +1,5 @@
+# The desktop before the container account held a range: the human account and
+# the agent hold the two blocks at and after 100000, so the first free aligned
+# block is the third.
+human:100000:65536
+agent:165536:65536

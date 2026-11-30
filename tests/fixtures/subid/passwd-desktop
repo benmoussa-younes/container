@@ -1,0 +1,5 @@
+root:x:0:0:root:/root:/usr/sbin/nologin
+human:x:1000:1000:human:/nonexistent:/usr/sbin/nologin
+agent:x:1001:1001:agent:/nonexistent:/usr/sbin/nologin
+container:x:1500:1500:rootless container engine:/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin

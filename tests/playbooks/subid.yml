@@ -69,6 +69,40 @@
           - podman_subid_plan[0] == 'PLAN 165536 65536'
           - podman_subid_range == '165536-231071'
 
+# The desktop's files are the state the site's converge hit: the human account
+# and the agent hold the two blocks at and after 100000, the container account
+# holds none, and the plan must name the third. The role's task beneath it is
+# also the one that failed against the remote host, so this play runs it again
+# on the state that host produced.
+- name: The desktop's files plan the third block
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    podman_user: container
+    podman_subuid_start: 100000
+    podman_subuid_count: 65536
+    podman_subuid_repair: false
+    podman_subid_nsswitch_file: "{{ playbook_dir }}/../fixtures/subid/nsswitch-files.conf"
+    podman_subid_passwd_file: "{{ playbook_dir }}/../fixtures/subid/passwd-desktop"
+    podman_subid_group_file: "{{ playbook_dir }}/../fixtures/subid/group-desktop"
+    podman_subuid_file: "{{ playbook_dir }}/../fixtures/subid/desktop.subuid"
+    podman_subgid_file: "{{ playbook_dir }}/../fixtures/subid/desktop.subgid"
+  tasks:
+    - name: The plan is computed
+      ansible.builtin.include_role:
+        name: podman
+        tasks_from: subuid-plan.yml
+
+    - name: The plan names the first free block after the two declared ones
+      ansible.builtin.assert:
+        that:
+          - podman_subid_status == 'ADD 231072 65536'
+          - podman_subid_action == 'add'
+          - podman_subid_removals | length == 0
+          - podman_subid_plan == ['PLAN 231072 65536']
+          - podman_subid_range == '231072-296607'
+
 # The plan of a conflicting range must stop the include, and stop it for that
 # reason: the rescue reads the message the assert carried.
 - name: A conflicting range is refused

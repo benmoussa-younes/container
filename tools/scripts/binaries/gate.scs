@@ -443,6 +443,7 @@ function check_subid_plan(root: path) -> list<string> {
         "empty|empty|100000|65536|alice|passwd|group|ADD 100000 65536\nPLAN 100000 65536",
         "add after|add-after|100000|65536|alice|passwd|group|ADD 165536 65536\nPLAN 165536 65536",
         "add gap|add-gap|100000|65536|alice|passwd|group|ADD 165536 65536\nPLAN 165536 65536",
+        "desktop|desktop|100000|65536|container|passwd-desktop|group-desktop|ADD 231072 65536\nPLAN 231072 65536",
         "host uid in block|empty|100000|65536|alice|passwd-high|group-high|ADD 165536 65536\nPLAN 165536 65536",
         "conflict|conflict|100000|65536|alice|passwd|group|CONFLICT 100000 65536 bob\nREMOVE uid 100000 65536\nREMOVE gid 100000 65536\nPLAN 165536 65536",
         "small|small|100000|65536|alice|passwd|group|SMALL 100000 6553\nREMOVE uid 100000 6553\nREMOVE gid 100000 6553\nPLAN 100000 65536",
@@ -540,6 +541,20 @@ function check_subid_wiring(root: path) -> list<string> {
         result.append(problem)
     }
     for problem in note(plan.contains("podman_subuid_repair"), "subid repair declared", "roles/podman/tasks/subuid-plan.yml does not gate the removal of an unusable range on `podman_subuid_repair`") {
+        result.append(problem)
+    }
+    # The plan runs on the target, not on the controller: a site reaches its
+    # hosts over SSH, and the role's directory exists on the controller only. The
+    # program is carried as content on stdin; a controller path in the invocation
+    # is the defect that broke the desktop converge with an empty answer (awk
+    # exits 2 and writes its error to stderr, so stdout is empty).
+    for problem in note(plan.contains("lookup('file', 'subid-plan.awk')"), "subid plan program carried", "roles/podman/tasks/subuid-plan.yml does not carry `files/subid-plan.awk` to the target") {
+        result.append(problem)
+    }
+    for problem in note(plan.contains("stdin:"), "subid plan program on stdin", "roles/podman/tasks/subuid-plan.yml does not pass the program on stdin") {
+        result.append(problem)
+    }
+    for problem in note(not plan.contains("role_path"), "subid plan has no controller path", "roles/podman/tasks/subuid-plan.yml names a path of the controller (`role_path`), which the target does not have") {
         result.append(problem)
     }
     # `/proc/self/uid_map` pads its columns: a comparison without normalisation
