@@ -57,12 +57,16 @@
       {%- endfor -%}
       {{ out }}
 
+# The program is this role's file, so it exists on the controller and nowhere
+# else: the task runs on the target, and a site reaches its hosts over SSH. The
+# module carries the source to the target on stdin, which `-f -` reads there;
+# the four files stay operands, so the plan still reads the target's own state.
 - name: The subordinate ID plan is computed
   ansible.builtin.command:  # noqa: command-instead-of-module
     argv:
       - awk
       - -f
-      - "{{ role_path }}/files/subid-plan.awk"
+      - "-"
       - -v
       - "user={{ podman_user }}"
       - -v
@@ -81,6 +85,7 @@
       - "{{ podman_subgid_file }}"
       - "{{ podman_subid_passwd_file }}"
       - "{{ podman_subid_group_file }}"
+    stdin: "{{ lookup('file', 'subid-plan.awk') }}"
   register: podman_subid
   changed_when: false
   check_mode: false
@@ -88,7 +93,9 @@
 
 # `awk` exits 2 when a file is missing, and the planner writes one status line
 # before anything else; both are read here so a broken plan never reaches
-# `set_fact` as an empty string.
+# `set_fact` as an empty string. The message carries the command's status,
+# output and error: a plan that cannot run otherwise fails as an empty answer
+# with nothing to read.
 - name: The plan carries one known answer
   ansible.builtin.assert:
     that:
@@ -98,7 +105,9 @@
     fail_msg: >-
       `{{ podman_subuid_file }}`, `{{ podman_subgid_file }}`,
       `{{ podman_subid_passwd_file }}` and `{{ podman_subid_group_file }}` could
-      not be read into a plan (`{{ podman_subid.stdout | default('') | trim }}`).
+      not be read into a plan (rc {{ podman_subid.rc | default('?') }};
+      stdout `{{ podman_subid.stdout | default('') | trim }}`;
+      stderr `{{ podman_subid.stderr | default('') | trim }}`).
       Check that the four files exist and are readable, and that awk is
       installed.
     quiet: true

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-11-30
+
+### Fixed
+
+- `podman`: the subordinate ID plan handed `awk -f` the role's own path, which
+  exists on the controller and not on the target; a site that converges a host
+  over SSH got an empty answer and `The plan carries one known answer` failed
+  with nothing to read. The program is now carried to the target on stdin, and a
+  failed invocation prints the command's status, stdout and stderr.
+
+### Added
+
+- `podman`: a `desktop` fixture (the human account and the agent hold the blocks
+  at 100000 and 165536, the container account holds none) proves the plan names
+  the third block, and the gate refuses a plan task that names a path of the
+  controller.
+
 ## [0.3.1] - 2026-11-29
 
 ### Added
@@ -284,7 +301,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The configuration drop-ins are named `99-container-podman.conf`, so the
   collection does not collide with a site's own Podman configuration.
 
-[Unreleased]: https://github.com/benmoussa-younes/container/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/container/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/benmoussa-younes/container/releases/tag/v0.3.2
 [0.3.1]: https://github.com/benmoussa-younes/container/releases/tag/v0.3.1
 [0.3.0]: https://github.com/benmoussa-younes/container/releases/tag/v0.3.0
 [0.2.0]: https://github.com/benmoussa-younes/container/releases/tag/v0.2.0
