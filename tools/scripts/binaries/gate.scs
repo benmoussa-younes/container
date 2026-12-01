@@ -735,7 +735,11 @@ function check_documented_versions(root: path) -> list<string> {
 function check_cgroup_delegation(root: path) -> list<string> {
     let readme = read_text(root, "README.md")
     let mutable result: list<string> = []
-    for problem in note(readme.contains("/usr/lib/systemd/system/user@.service"), "cgroup delegation default documented", "README.md does not name Debian's `user@.service` and its `Delegate=` default") {
+    # The path alone is not the record: the check also demands the measured
+    # answer `cpu memory pids`, which the override string does not carry, so
+    # deleting the default's substance fails even when the path and the recipe
+    # stay (the first version keyed on the path and missed it).
+    for problem in note(readme.contains("/usr/lib/systemd/system/user@.service") and readme.contains("cpu memory pids"), "cgroup delegation default documented", "README.md does not name Debian's `user@.service` and the `cpu memory pids` it delegates") {
         result.append(problem)
     }
     for problem in note(readme.contains("Delegate=pids memory cpu cpuset io"), "cgroup delegation override documented", "README.md does not carry the host-scope override `Delegate=pids memory cpu cpuset io`") {
