@@ -368,6 +368,18 @@ defaults are on. Empty it deliberately if a site needs one.
   reports `apparmorEnabled=false` and SELinux is not enabled, so the
   distribution's seccomp profile is the confinement the engine applies. A site
   that needs AppArmor or SELinux configures it on the host.
+- It does not delegate the `cpuset` and `io` cgroup controllers to the account's
+  user manager. Debian 13's `/usr/lib/systemd/system/user@.service` declares
+  `Delegate=pids memory cpu`, so the manager's `cgroup.controllers` is
+  `cpu memory pids` although the root cgroup also carries `cpuset` and `io`: the
+  product's bounds (`pids_limit`, `CPUQuota=`, `MemoryMax=`) use the delegated
+  controllers and apply, and a rootless unit cannot set `--cpuset-cpus` or an io
+  limit. A site that needs them owns the host-scope delegation: a drop-in
+  `/etc/systemd/system/user@<uid>.service.d/50-delegate.conf` carrying
+  `[Service]` and `Delegate=pids memory cpu cpuset io`, then
+  `systemctl daemon-reload` and a restart of the account's user manager, which
+  ends its session. The product writes no host unit and does not promise those
+  limits.
 - It does not build an image: it ships the base `Containerfile`, and the site
   runs `podman build`. It does not pull, start or stop a container, a pod, a
   volume or a network.

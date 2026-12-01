@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `podman`: the README records the cgroup delegation limit. Debian's
+  `user@.service` declares `Delegate=pids memory cpu`, so the account's user
+  manager sees `cpu memory pids` and a rootless unit cannot set `--cpuset-cpus`
+  or an io limit; a site that needs them declares the host-scope `Delegate=`
+  override. The gate fails when the record loses the default or the override.
+
 ## [0.3.2] - 2026-11-30
 
 ### Fixed
