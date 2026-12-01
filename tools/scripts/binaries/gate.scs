@@ -727,6 +727,27 @@ function check_documented_versions(root: path) -> list<string> {
     return result
 }
 
+# Debian's user manager sees only the controllers `user@.service` delegates:
+# `Delegate=pids memory cpu` leaves `cpuset` and `io` out, so a rootless unit
+# cannot set them. The product records the limit and the host-scope override;
+# this check fails when the record loses the default or the override, which is
+# how a documented limitation silently becomes a claim.
+function check_cgroup_delegation(root: path) -> list<string> {
+    let readme = read_text(root, "README.md")
+    let mutable result: list<string> = []
+    # The path alone is not the record: the check also demands the measured
+    # answer `cpu memory pids`, which the override string does not carry, so
+    # deleting the default's substance fails even when the path and the recipe
+    # stay (the first version keyed on the path and missed it).
+    for problem in note(readme.contains("/usr/lib/systemd/system/user@.service") and readme.contains("cpu memory pids"), "cgroup delegation default documented", "README.md does not name Debian's `user@.service` and the `cpu memory pids` it delegates") {
+        result.append(problem)
+    }
+    for problem in note(readme.contains("Delegate=pids memory cpu cpuset io"), "cgroup delegation override documented", "README.md does not carry the host-scope override `Delegate=pids memory cpu cpuset io`") {
+        result.append(problem)
+    }
+    return result
+}
+
 function check_identity(root: path) -> list<string> {
     let galaxy = read_text(root, "galaxy.yml")
     let readme = read_text(root, "README.md")
@@ -923,6 +944,9 @@ for problem in check_identity(root) {
     failures.append(problem)
 }
 for problem in check_documented_versions(root) {
+    failures.append(problem)
+}
+for problem in check_cgroup_delegation(root) {
     failures.append(problem)
 }
 for problem in check_registries_owner(root) {

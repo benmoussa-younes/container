@@ -16,6 +16,16 @@
       ansible.builtin.include_vars:
         file: "{{ playbook_dir }}/../../roles/podman/defaults/main.yml"
 
+    # `include_vars` sets every role default as a host fact, and a fact outranks
+    # a play variable: the remove-if-undeclared plays below would otherwise
+    # unlink the host's real `/etc/sysctl.d/62-podman-userns.conf`, which a
+    # converged host owns as root (measured on the laptop after the 2026-12-01
+    # converge: `Unlinking failed`, Permission denied). The proof keeps the
+    # drop-in inside its own directory.
+    - name: The user namespace drop-in stays inside the proof directory
+      ansible.builtin.set_fact:
+        podman_userns_sysctl: "{{ podman_proof }}/62-podman-userns.conf"
+
     - name: The proof directory exists
       ansible.builtin.file:
         path: "{{ podman_proof }}"
@@ -171,7 +181,6 @@
   vars:
     container_host_edition: server
     podman_enabled: false
-    podman_userns_sysctl: /tmp/opencode/podman-proof-userns/62-podman-userns.conf
   roles:
     - role: podman
 
@@ -182,7 +191,6 @@
   vars:
     container_host_edition: workstation
     podman_enabled: false
-    podman_userns_sysctl: /tmp/opencode/podman-proof-workstation/62-podman-userns.conf
   roles:
     - role: podman
 
@@ -196,7 +204,6 @@
   vars:
     container_host_edition: server
     podman_enabled: false
-    podman_userns_sysctl: /tmp/opencode/podman-proof-block/62-podman-userns.conf
   tasks:
     # The first play leaves `podman_registry_blocks` as a fact for this host,
     # and `set_fact` outranks a play variable: the invalid value is set here.
