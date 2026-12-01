@@ -92,68 +92,6 @@
           - "'portable lowercase login name' in account_refusal"
         fail_msg: "{{ account_refusal | default('the include did not fail') }}"
 
-- name: A UID above Debian's static range is refused
-  hosts: localhost
-  connection: local
-  gather_facts: false
-  vars:
-    account_name: ctr-new
-    account_uid: 70000
-    account_gid: 1500
-  tasks:
-    - name: The out-of-range UID fails the run
-      block:
-        - name: The declared identity is checked
-          ansible.builtin.include_role:
-            name: account
-            tasks_from: validate.yml
-
-        - name: The refusal is missing
-          ansible.builtin.fail:
-            msg: "VACUOUS: uid 70000, above the static range, was accepted"
-      rescue:
-        - name: The refusal is read
-          ansible.builtin.set_fact:
-            account_refusal: "{{ ansible_failed_result.msg | default('') }}"
-
-    - name: The run failed on the range, not on something else
-      ansible.builtin.assert:
-        that:
-          - "'VACUOUS' not in account_refusal"
-          - "'static range' in account_refusal"
-        fail_msg: "{{ account_refusal | default('the include did not fail') }}"
-
-- name: A GID above Debian's static range is refused
-  hosts: localhost
-  connection: local
-  gather_facts: false
-  vars:
-    account_name: ctr-new
-    account_uid: 1500
-    account_gid: 70000
-  tasks:
-    - name: The out-of-range GID fails the run
-      block:
-        - name: The declared identity is checked
-          ansible.builtin.include_role:
-            name: account
-            tasks_from: validate.yml
-
-        - name: The refusal is missing
-          ansible.builtin.fail:
-            msg: "VACUOUS: gid 70000, above the static range, was accepted"
-      rescue:
-        - name: The refusal is read
-          ansible.builtin.set_fact:
-            account_refusal: "{{ ansible_failed_result.msg | default('') }}"
-
-    - name: The run failed on the range, not on something else
-      ansible.builtin.assert:
-        that:
-          - "'VACUOUS' not in account_refusal"
-          - "'static range' in account_refusal"
-        fail_msg: "{{ account_refusal | default('the include did not fail') }}"
-
 - name: The identifier rules hold on this host
   hosts: localhost
   connection: local
@@ -321,6 +259,71 @@
           - not (account_name_exists | bool)
           - account_uid_holder | length == 0
           - account_gid_holder | length == 0
+
+# The range cases take the other identifier from the host's first free one: a
+# host that already runs the product holds 1500 for its own account, and the
+# fixture must refuse on the range, not on that holder.
+- name: A UID above Debian's static range is refused
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    account_name: ctr-new
+    account_uid: 70000
+    account_gid: "{{ account_proof_gid }}"
+  tasks:
+    - name: The out-of-range UID fails the run
+      block:
+        - name: The declared identity is checked
+          ansible.builtin.include_role:
+            name: account
+            tasks_from: validate.yml
+
+        - name: The refusal is missing
+          ansible.builtin.fail:
+            msg: "VACUOUS: uid 70000, above the static range, was accepted"
+      rescue:
+        - name: The refusal is read
+          ansible.builtin.set_fact:
+            account_refusal: "{{ ansible_failed_result.msg | default('') }}"
+
+    - name: The run failed on the range, not on something else
+      ansible.builtin.assert:
+        that:
+          - "'VACUOUS' not in account_refusal"
+          - "'static range' in account_refusal"
+        fail_msg: "{{ account_refusal | default('the include did not fail') }}"
+
+- name: A GID above Debian's static range is refused
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    account_name: ctr-new
+    account_uid: "{{ account_proof_uid }}"
+    account_gid: 70000
+  tasks:
+    - name: The out-of-range GID fails the run
+      block:
+        - name: The declared identity is checked
+          ansible.builtin.include_role:
+            name: account
+            tasks_from: validate.yml
+
+        - name: The refusal is missing
+          ansible.builtin.fail:
+            msg: "VACUOUS: gid 70000, above the static range, was accepted"
+      rescue:
+        - name: The refusal is read
+          ansible.builtin.set_fact:
+            account_refusal: "{{ ansible_failed_result.msg | default('') }}"
+
+    - name: The run failed on the range, not on something else
+      ansible.builtin.assert:
+        that:
+          - "'VACUOUS' not in account_refusal"
+          - "'static range' in account_refusal"
+        fail_msg: "{{ account_refusal | default('the include did not fail') }}"
 
 - name: The read-back accepts an existing identity without a declared home
   hosts: localhost
