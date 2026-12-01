@@ -7,13 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
+## [0.3.3] - 2026-12-01
+
+### Added
 
 - `podman`: the README records the cgroup delegation limit. Debian's
   `user@.service` declares `Delegate=pids memory cpu`, so the account's user
   manager sees `cpu memory pids` and a rootless unit cannot set `--cpuset-cpus`
   or an io limit; a site that needs them declares the host-scope `Delegate=`
   override. The gate fails when the record loses the default or the override.
+
+### Fixed
+
+- `account`: the two static-range proof plays take the other identifier from the
+  host's first free one. On a host that runs the product, the site's `container`
+  account holds 1500, so the holder check refused the gid before the range check
+  and the gate turned red.
+- `podman`: the proof play keeps its user namespace drop-in inside its own
+  directory. `include_vars` sets the role defaults as host facts, so the
+  remove-if-undeclared plays ignored their play variable and tried to unlink the
+  host's root-owned `/etc/sysctl.d/62-podman-userns.conf`.
 
 ## [0.3.2] - 2026-11-30
 
@@ -309,7 +322,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The configuration drop-ins are named `99-container-podman.conf`, so the
   collection does not collide with a site's own Podman configuration.
 
-[Unreleased]: https://github.com/benmoussa-younes/container/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/benmoussa-younes/container/compare/v0.3.3...HEAD
+[0.3.3]: https://github.com/benmoussa-younes/container/releases/tag/v0.3.3
 [0.3.2]: https://github.com/benmoussa-younes/container/releases/tag/v0.3.2
 [0.3.1]: https://github.com/benmoussa-younes/container/releases/tag/v0.3.1
 [0.3.0]: https://github.com/benmoussa-younes/container/releases/tag/v0.3.0
