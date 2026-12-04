@@ -174,6 +174,121 @@ function first_version_after(text: string, marker: string) -> string {
     return ""
 }
 
+function version_parts(text: string) -> list<integer> {
+    let mutable parts: list<integer> = []
+    for piece in text.split(".") {
+        if piece.length() == 0 {
+            return []
+        }
+        match piece.parse_integer() {
+            ok(value) => {
+                parts.append(value)
+            }
+            error(_failure) => {
+                return []
+            }
+        }
+    }
+    return parts
+}
+
+function compare_versions(left: string, right: string) -> integer {
+    let left_parts = version_parts(left)
+    let right_parts = version_parts(right)
+    let mutable index = 0
+    while index < 3 {
+        let left_value = left_parts.get_at_index(index).value_or(0)
+        let right_value = right_parts.get_at_index(index).value_or(0)
+        if left_value < right_value {
+            return -1
+        }
+        if left_value > right_value {
+            return 1
+        }
+        index = index + 1
+    }
+    return 0
+}
+
+function satisfies_range(version: string, declared_range: string) -> boolean {
+    for constraint in declared_range.split(",") {
+        let text = constraint.trim_whitespace()
+        if text.length() > 0 {
+            let mutable comparison_operator = "=="
+            let mutable target = text
+            if text.starts_with(">=") {
+                comparison_operator = ">="
+                target = text.replace(">=", "")
+            } else if text.starts_with("<=") {
+                comparison_operator = "<="
+                target = text.replace("<=", "")
+            } else if text.starts_with("==") {
+                comparison_operator = "=="
+                target = text.replace("==", "")
+            } else if text.starts_with(">") {
+                comparison_operator = ">"
+                target = text.replace(">", "")
+            } else if text.starts_with("<") {
+                comparison_operator = "<"
+                target = text.replace("<", "")
+            }
+            let comparison = compare_versions(version, target)
+            if comparison_operator == ">=" and comparison < 0 {
+                return false
+            }
+            if comparison_operator == "<=" and comparison > 0 {
+                return false
+            }
+            if comparison_operator == ">" and comparison <= 0 {
+                return false
+            }
+            if comparison_operator == "<" and comparison >= 0 {
+                return false
+            }
+            if comparison_operator == "==" and comparison != 0 {
+                return false
+            }
+        }
+    }
+    return true
+}
+
+# The controller that runs the play is part of the support contract:
+# `meta/runtime.yml` declares the accepted range, and the linter rule
+# `meta-runtime[unsupported-version]` is disabled. The gate names the running
+# core when it falls outside that range instead of trusting a bare PATH.
+function check_ansible_core_range(root: path) -> list<string> {
+    let runtime = read_text(root, "meta/runtime.yml")
+    let declared_line = runtime.capture_groups(r"requires_ansible:\s*(.+)").value_or([]).get_at_index(1).value_or("")
+    let declared_range = declared_line.trim_whitespace().replace("\"", "")
+    let mutable result: list<string> = []
+    for problem in note(declared_range.length() > 0, "ansible-core range declared", "meta/runtime.yml does not declare a quoted `requires_ansible`") {
+        result.append(problem)
+    }
+    if declared_range.length() == 0 {
+        return result
+    }
+    let mutable core = ""
+    match process.run(process.request("ansible", ["--version"]).with_working_directory(root)) {
+        ok(completed) => {
+            if completed.exit_code == 0 {
+                core = completed.standard_output.capture_groups(r"ansible \[core ([0-9]+\.[0-9]+\.[0-9]+)\]").value_or([]).get_at_index(1).value_or("")
+            }
+        }
+        error(_failure) => {}
+    }
+    for problem in note(core.length() > 0, "ansible-core version readable", "`ansible --version` does not name a core version") {
+        result.append(problem)
+    }
+    if core.length() == 0 {
+        return result
+    }
+    for problem in note(satisfies_range(core, declared_range), "ansible-core in range", "core {core} not in {declared_range}") {
+        result.append(problem)
+    }
+    return result
+}
+
 function git_search(root: path, arguments: list<string>, name: string) -> list<string> {
     match process.run(process.request("git", arguments).with_working_directory(root)) {
         ok(completed) => {
@@ -938,6 +1053,9 @@ for problem in check_required(root) {
     failures.append(problem)
 }
 for problem in check_version(root) {
+    failures.append(problem)
+}
+for problem in check_ansible_core_range(root) {
     failures.append(problem)
 }
 for problem in check_identity(root) {

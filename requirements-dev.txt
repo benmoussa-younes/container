@@ -1,3 +1,4 @@
+ansible-core==2.22.1
 ansible-lint==26.11.1
 yamllint==1.38.0
 reuse==6.3.0

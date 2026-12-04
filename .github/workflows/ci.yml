@@ -42,8 +42,8 @@ jobs:
       - name: Install Ansible and the linters
         run: |
           pipx install "ansible-core==${{ matrix.ansible-core }}"
-          pipx install "ansible-lint==26.11.0"
-          pipx install "yamllint==1.37.1"
+          pipx install "ansible-lint==26.11.1"
+          pipx install "yamllint==1.38.0"
           pipx install "reuse==6.3.0"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
@@ -87,7 +87,7 @@ jobs:
       - name: Install the linters
         run: |
           pipx install "ansible-core==2.22.*"
-          pipx install "ansible-lint==26.11.0"
+          pipx install "ansible-lint==26.11.1"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Lint
         run: ansible-lint
