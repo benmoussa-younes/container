@@ -72,7 +72,15 @@ jobs:
           done
 
       - name: Gate
-        run: scripts run --no-warnings tools/scripts/binaries/gate.scs
+        run: scripts run --no-warnings tools/scripts/binaries/gate.scs --log "$RUNNER_TEMP/gate.log"
+
+      - name: Upload the gate log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-log-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/gate.log
+          retention-days: 7
 
   lint:
     runs-on: ubuntu-latest
