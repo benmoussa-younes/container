@@ -2,34 +2,7 @@
 
 import "report" as support
 
-public function search(root: path, arguments: list<string>, name: string) -> list<string> {
-    match process.run(process.request("git", arguments).with_working_directory(root)) {
-        ok(completed) => {
-            if completed.exit_code == 1 {
-                return support.note(true, name, "")
-            }
-            if completed.exit_code == 0 {
-                return support.note(false, name, completed.standard_output.trim_whitespace())
-            }
-            return support.note(false, name, "git exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}")
-        }
-        error(failure) => {
-            return support.note(false, name, "cannot run git: {failure.kind}")
-        }
-    }
-}
-
-public function grep(root: path, flags: list<string>, pattern: string, paths: list<string>) -> list<string> {
-    let mutable arguments = ["grep", "-n", "--untracked"]
-    for flag in flags {
-        arguments.append(flag)
-    }
-    arguments.append("-e")
-    arguments.append(pattern)
-    arguments.append("--")
-    for entry in paths {
-        arguments.append(entry)
-    }
+function run_grep(root: path, arguments: list<string>) -> list<string> {
     match process.run(process.request("git", arguments).with_working_directory(root)) {
         ok(completed) => {
             if completed.exit_code == 0 {
@@ -56,6 +29,34 @@ public function grep(root: path, flags: list<string>, pattern: string, paths: li
             return ["! cannot run git: {failure.kind}"]
         }
     }
+}
+
+public function grep(root: path, flags: list<string>, pattern: string, paths: list<string>) -> list<string> {
+    let mutable arguments = ["grep", "-n", "--untracked"]
+    for flag in flags {
+        arguments.append(flag)
+    }
+    arguments.append("-e")
+    arguments.append(pattern)
+    arguments.append("--")
+    for entry in paths {
+        arguments.append(entry)
+    }
+    return run_grep(root, arguments)
+}
+
+public function grep_cached(root: path, flags: list<string>, pattern: string, paths: list<string>) -> list<string> {
+    let mutable arguments = ["grep", "-n", "--cached"]
+    for flag in flags {
+        arguments.append(flag)
+    }
+    arguments.append("-e")
+    arguments.append(pattern)
+    arguments.append("--")
+    for entry in paths {
+        arguments.append(entry)
+    }
+    return run_grep(root, arguments)
 }
 
 public function grep_literal(root: path, pattern: string, paths: list<string>) -> list<string> {
@@ -96,4 +97,23 @@ public function lines_outside_directory(lines: list<string>, directory: string) 
         }
     }
     return outside
+}
+
+# A secret scan must name where the shape is, never the shape: the gate writes
+# this detail to the log, and a log is a file.
+public function locations(lines: list<string>) -> list<string> {
+    let mutable kept: list<string> = []
+    for line in lines {
+        if line.starts_with("!") {
+            kept.append(line)
+            continue
+        }
+        let parts = line.split(":")
+        if parts.length() >= 2 {
+            kept.append(parts.get_at_index(0).value_or("") + ":" + parts.get_at_index(1).value_or(""))
+        } else {
+            kept.append(line)
+        }
+    }
+    return kept
 }
