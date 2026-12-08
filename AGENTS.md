@@ -6,8 +6,7 @@ engine, the generator's input and the base; a port, a volume, a network and a
 secret remain the site's. It is a capability, not an edition: it reads
 `container_host_edition` and owns no identity.
 
-Gate profile: ansible + subid + base-image + registries + cgroup + identity +
-documented-versions. The `gate` skill names the profile's mandatory checks.
+Gate profile: ansible + subid + base-image + registries + cgroup + identity + documented-versions. The `gate` skill names the profile's mandatory checks.
 
 ## Build and test
 
