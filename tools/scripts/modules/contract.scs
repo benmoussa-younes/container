@@ -1,0 +1,26 @@
+#!/usr/bin/scripts run
+
+public function profile() -> string {
+    return "ansible"
+}
+
+public function mandatory() -> list<string> {
+    return [
+        "tree",
+        "secrets",
+        "syntax",
+        "ansible-lint",
+        "yamllint",
+        "roles",
+        "archive",
+        "reuse",
+        "shellcheck",
+        "subid",
+        "base-image",
+        "registries",
+        "cgroup",
+        "identity",
+        "documented-versions",
+        "self"
+    ]
+}

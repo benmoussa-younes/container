@@ -1,0 +1,126 @@
+#!/usr/bin/scripts run
+
+import "report" as support
+
+function any_prefix(text: string, prefixes: list<string>) -> boolean {
+    for prefix in prefixes {
+        if text.starts_with(prefix) {
+            return true
+        }
+    }
+    return false
+}
+
+function any_starts(entries: list<string>, prefix: string) -> boolean {
+    for entry in entries {
+        if entry.starts_with(prefix) {
+            return true
+        }
+    }
+    return false
+}
+
+public function check(root: path) -> list<string> {
+    let version = support.read_text(root, "VERSION").trim_whitespace()
+    let mutable result: list<string> = []
+    match filesystem.make_temporary_directory("container-gate-") {
+        ok(directory) => {
+            let build = process.run(process.request("ansible-galaxy", ["collection", "build", "--output-path", directory.to_string()]).with_working_directory(root))
+            match build {
+                ok(completed) => {
+                    if completed.exit_code != 0 {
+                        for problem in support.note(false, "collection build", "exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}") {
+                            result.append(problem)
+                        }
+                    } else {
+                        let archive = directory / "benmoussa-container-{version}.tar.gz"
+                        if not filesystem.path_exists(archive) {
+                            for problem in support.note(false, "collection archive", archive.to_string()) {
+                                result.append(problem)
+                            }
+                        } else {
+                            match process.run(process.request("tar", ["-tzf", archive.to_string()])) {
+                                ok(listing) => {
+                                    let entries = listing.standard_output.lines()
+                                    let required = [
+                                        "roles/",
+                                        "playbooks/",
+                                        "meta/runtime.yml",
+                                        "MANIFEST.json",
+                                        "FILES.json",
+                                        "README.md",
+                                        "CHANGELOG.md",
+                                        "LICENSE",
+                                        "NOTICE",
+                                        "REUSE.toml",
+                                        "LICENSES/"
+                                    ]
+                                    let mutable missing: list<string> = []
+                                    for entry in required {
+                                        if not any_starts(entries, entry) {
+                                            missing.append(entry)
+                                        }
+                                    }
+                                    # What the collection is, measured from the archive it
+                                    # builds. Every other tracked path must be excluded by
+                                    # `build_ignore`: the check keys on this list, never on
+                                    # `build_ignore` itself, so a pattern that drifts (a typo,
+                                    # a deleted line) ships a path that is named here.
+                                    let shipped = [
+                                        "roles/",
+                                        "playbooks/",
+                                        "meta/",
+                                        "images/",
+                                        "LICENSES/",
+                                        "README.md",
+                                        "CHANGELOG.md",
+                                        "VERSION",
+                                        "LICENSE",
+                                        "NOTICE",
+                                        "REUSE.toml",
+                                        "MANIFEST.json",
+                                        "FILES.json"
+                                    ]
+                                    let mutable present: list<string> = []
+                                    for entry in entries {
+                                        if not any_prefix(entry, shipped) or support.is_credential_path(entry) {
+                                            present.append(entry)
+                                        }
+                                    }
+                                    for problem in support.note(missing.length() == 0, "archive content", missing.join(", ")) {
+                                        result.append(problem)
+                                    }
+                                    for problem in support.note(present.length() == 0, "archive carries only the collection", present.join(", ")) {
+                                        result.append(problem)
+                                    }
+                                }
+                                error(failure) => {
+                                    for problem in support.note(false, "archive listing", failure.kind) {
+                                        result.append(problem)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                error(failure) => {
+                    for problem in support.note(false, "collection build", "cannot run ansible-galaxy: {failure.kind}") {
+                        result.append(problem)
+                    }
+                }
+            }
+            match filesystem.remove_directory_tree(directory) {
+                ok(_) => {}
+                error(failure) => {
+                    io.write_standard_error_line("gate: cannot remove {directory.to_string()}: {failure.kind}")
+                }
+            }
+        }
+        error(failure) => {
+            for problem in support.note(false, "temporary directory", failure.kind) {
+                result.append(problem)
+            }
+        }
+    }
+    return result
+}

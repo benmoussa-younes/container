@@ -1,0 +1,17 @@
+#!/usr/bin/scripts run
+
+import "report" as support
+
+public function check(root: path) -> list<string> {
+    let shell_files = support.tracked_files(root).filter(file => file.ends_with(".sh") or file.ends_with(".bash"))
+    if shell_files.length() == 0 {
+        return support.note(true, "shellcheck (no shell file)", "")
+    }
+    let mutable result: list<string> = []
+    for file in shell_files {
+        for problem in support.execute(root, process.request("shellcheck", [file]), "shellcheck " + file) {
+            result.append(problem)
+        }
+    }
+    return result
+}

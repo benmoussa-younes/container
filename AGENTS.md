@@ -6,6 +6,9 @@ engine, the generator's input and the base; a port, a volume, a network and a
 secret remain the site's. It is a capability, not an edition: it reads
 `container_host_edition` and owns no identity.
 
+Gate profile: ansible + subid + base-image + registries + cgroup + identity +
+documented-versions. The `gate` skill names the profile's mandatory checks.
+
 ## Build and test
 
 ```sh
@@ -40,6 +43,20 @@ podman build --timestamp 1795392000 \
   --build-arg CREATED="2026-11-23T00:00:00Z" \
   -t localhost/benmoussa/container:test images/base
 ```
+
+## Gates
+
+The gate is `tools/scripts/binaries/gate.scs`, built from the `ansible`
+reference (`workstation` at `5c4779b`) and its `modules/gate-*.scs` layout. It
+runs the ansible set — tree, secrets, syntax, `ansible-lint`, `yamllint`, role
+contracts, galaxy archive, `reuse`, shellcheck when the tree ships shell — plus
+the container extras: `subid`, `base-image`, `registries`, `cgroup`, `identity`
+and `documented-versions`; `self` proves the contract. `all` is the default, one
+name runs one check, and `--list` and `--help` exit 0.
+
+The step log is `$TMPDIR/opencode/container/logs/gate.log` (`--log <path>`
+overrides it). Stdout is one `VERDICT` line; the log holds the PASS and FAIL
+detail.
 
 ## Conventions
 

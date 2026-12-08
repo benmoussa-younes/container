@@ -1,0 +1,19 @@
+#!/usr/bin/scripts run
+
+import "report" as support
+
+public function check(root: path) -> list<string> {
+    let galaxy = support.read_text(root, "galaxy.yml")
+    let readme = support.read_text(root, "README.md")
+    let mutable result: list<string> = []
+    for problem in support.note(galaxy.contains("namespace: benmoussa"), "namespace", "galaxy.yml does not declare `namespace: benmoussa`") {
+        result.append(problem)
+    }
+    for problem in support.note(galaxy.contains("name: container"), "collection name", "galaxy.yml does not declare `name: container`") {
+        result.append(problem)
+    }
+    for problem in support.note(readme.contains("benmoussa.container"), "README FQCN", "README.md does not name `benmoussa.container`") {
+        result.append(problem)
+    }
+    return result
+}

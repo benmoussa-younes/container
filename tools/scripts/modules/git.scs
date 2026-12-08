@@ -1,0 +1,99 @@
+#!/usr/bin/scripts run
+
+import "report" as support
+
+public function search(root: path, arguments: list<string>, name: string) -> list<string> {
+    match process.run(process.request("git", arguments).with_working_directory(root)) {
+        ok(completed) => {
+            if completed.exit_code == 1 {
+                return support.note(true, name, "")
+            }
+            if completed.exit_code == 0 {
+                return support.note(false, name, completed.standard_output.trim_whitespace())
+            }
+            return support.note(false, name, "git exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}")
+        }
+        error(failure) => {
+            return support.note(false, name, "cannot run git: {failure.kind}")
+        }
+    }
+}
+
+public function grep(root: path, flags: list<string>, pattern: string, paths: list<string>) -> list<string> {
+    let mutable arguments = ["grep", "-n", "--untracked"]
+    for flag in flags {
+        arguments.append(flag)
+    }
+    arguments.append("-e")
+    arguments.append(pattern)
+    arguments.append("--")
+    for entry in paths {
+        arguments.append(entry)
+    }
+    match process.run(process.request("git", arguments).with_working_directory(root)) {
+        ok(completed) => {
+            if completed.exit_code == 0 {
+                return completed.standard_output.lines()
+            }
+            if completed.exit_code == 1 {
+                match process.run(process.request("git", ["ls-files", "--cached"]).with_working_directory(root)) {
+                    ok(indexed) => {
+                        if indexed.exit_code != 0 {
+                            return ["! git grep could not read the index ({indexed.exit_code}): {indexed.standard_error.trim_whitespace()}"]
+                        }
+                        return []
+                    }
+                    error(failure) => {
+                        return ["! cannot run git: {failure.kind}"]
+                    }
+                }
+            }
+            # A git error is not an empty result: the sentinel line belongs to no
+            # owner, so a failure turns the check red instead of passing.
+            return ["! git grep failed ({completed.exit_code}): {completed.standard_error.trim_whitespace()}"]
+        }
+        error(failure) => {
+            return ["! cannot run git: {failure.kind}"]
+        }
+    }
+}
+
+public function grep_literal(root: path, pattern: string, paths: list<string>) -> list<string> {
+    return grep(root, ["--fixed-strings"], pattern, paths)
+}
+
+public function grep_regex(root: path, pattern: string, paths: list<string>) -> list<string> {
+    return grep(root, ["--extended-regexp"], pattern, paths)
+}
+
+# `git grep` prints `path:line:text`. A comment cannot write a file, so it is
+# not a writer; a line of another file is.
+public function code_lines(lines: list<string>) -> list<string> {
+    let mutable kept: list<string> = []
+    for line in lines {
+        if not line.contains(":#") {
+            kept.append(line)
+        }
+    }
+    return kept
+}
+
+public function lines_outside_file(lines: list<string>, owner: string) -> list<string> {
+    let mutable outside: list<string> = []
+    for line in code_lines(lines) {
+        if not line.starts_with(owner + ":") {
+            outside.append(line)
+        }
+    }
+    return outside
+}
+
+public function lines_outside_directory(lines: list<string>, directory: string) -> list<string> {
+    let mutable outside: list<string> = []
+    for line in code_lines(lines) {
+        if not line.starts_with(directory) {
+            outside.append(line)
+        }
+    }
+    return outside
+}

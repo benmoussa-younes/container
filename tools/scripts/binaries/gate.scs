@@ -1,1147 +1,191 @@
 #!/usr/bin/scripts run
-# gate.scs — one command, one verdict for the Container collection.
-#
-#   scripts run tools/scripts/binaries/gate.scs
-#
-# It checks the tree, the version, the licences, the legacy names, the secret
-# and site-value shapes, the syntax of every playbook and the collection
-# archive itself. It writes nothing outside a temporary directory
-# and ends with exactly one VERDICT line.
 
-import "../modules/verdict.scs" as verdict
-import "../modules/repo.scs" as repo
-import "../modules/secrets.scs" as secrets
+import "../modules/verdict" as verdict
+import "../modules/repo" as repo
+import "../modules/contract" as contract
+import "../modules/gate-tree" as tree
+import "../modules/gate-secrets" as secrets
+import "../modules/gate-syntax" as syntax
+import "../modules/gate-lint" as lint
+import "../modules/gate-roles" as roles
+import "../modules/gate-archive" as archive
+import "../modules/gate-licence" as licence
+import "../modules/gate-shellcheck" as shellcheck
+import "../modules/gate-subid" as subid
+import "../modules/gate-image" as image
+import "../modules/gate-registry" as registry
+import "../modules/gate-cgroup" as cgroup
+import "../modules/gate-identity" as identity
+import "../modules/gate-release" as release
+import "../modules/gate-self" as gate_self
+
+function usage() -> string {
+    return "usage: gate.scs [all|" + contract.mandatory().join("|") + "] [--log <path>]"
+}
+
+function refuse(message: string, argument: string) -> unit {
+    io.write_standard_error_line("gate: " + message + " " + json.encode(argument).value_or("\"?\""))
+    io.write_standard_error_line(usage())
+    process.exit_with_code(2)
+}
+
+function print_help() -> unit {
+    io.write_standard_output_line(usage())
+    io.write_standard_output_line("  all   every check (default)")
+    io.write_standard_output_line("  self  every check, then prove the contract")
+    io.write_standard_output_line("  --list  print the mandatory checks")
+    io.write_standard_output_line("  --log <path>  write the step log there")
+}
+
+function run_check(name: string, root: path) -> list<string> {
+    if name == "tree" {
+        return tree.check(root)
+    }
+    if name == "secrets" {
+        return secrets.check(root)
+    }
+    if name == "syntax" {
+        return syntax.check(root)
+    }
+    if name == "ansible-lint" {
+        return lint.check_ansible_lint(root)
+    }
+    if name == "yamllint" {
+        return lint.check_yamllint(root)
+    }
+    if name == "roles" {
+        return roles.check(root)
+    }
+    if name == "archive" {
+        return archive.check(root)
+    }
+    if name == "reuse" {
+        return licence.check(root)
+    }
+    if name == "shellcheck" {
+        return shellcheck.check(root)
+    }
+    if name == "subid" {
+        return subid.check(root)
+    }
+    if name == "base-image" {
+        return image.check(root)
+    }
+    if name == "registries" {
+        return registry.check(root)
+    }
+    if name == "cgroup" {
+        return cgroup.check(root)
+    }
+    if name == "identity" {
+        return identity.check(root)
+    }
+    if name == "documented-versions" {
+        return release.check(root)
+    }
+    return []
+}
 
 let root: path = repo.root_path_from(process.script_path())
+let mandatory = contract.mandatory()
+let mutable command = "all"
+let mutable selected = false
+let mutable log_file = ""
+let mutable log_expected = false
 
-function note(ok_value: boolean, name: string, detail: string) -> list<string> {
-    if ok_value {
-        io.write_standard_output_line("PASS " + name)
-        return []
+for argument in process.arguments() {
+    if log_expected {
+        log_file = argument
+        log_expected = false
+    } else if argument == "--log" {
+        log_expected = true
+    } else if argument == "--help" or argument == "-h" or argument == "help" {
+        print_help()
+        process.exit_with_code(0)
+    } else if argument == "--list" {
+        io.write_standard_output_line(mandatory.join(" "))
+        process.exit_with_code(0)
+    } else if argument.starts_with("-") {
+        refuse("unknown option", argument)
+    } else if selected {
+        refuse("one subcommand only", argument)
+    } else if argument != "all" and not mandatory.contains(argument) {
+        refuse("unknown subcommand", argument)
+    } else {
+        command = argument
+        selected = true
     }
-    let line = verdict.defect(name, "FAIL", detail.trim_whitespace())
-    io.write_standard_output_line(line)
-    return [line]
 }
 
-function read_text(root: path, relative: string) -> string {
-    match filesystem.read_file(root / relative) {
-        ok(content) => {
-            return content
+if log_expected {
+    refuse("option --log needs a path", "--log")
+}
+
+let full_run = command == "all" or command == "self"
+let mutable selected_names: list<string> = []
+if full_run {
+    for name in mandatory {
+        if name != "self" {
+            selected_names.append(name)
         }
-        error(_failure) => {
-            return ""
+    }
+} else {
+    selected_names.append(command)
+}
+
+let mutable results: list<string> = []
+let mutable executed: list<string> = []
+for name in selected_names {
+    let lines = run_check(name, root)
+    if lines.length() > 0 {
+        executed.append(name)
+        for line in lines {
+            results.append(line)
+        }
+    } else {
+        for line in verdict.finding(false, name, "no verdict") {
+            results.append(line)
         }
     }
 }
 
-# The program is a literal at every call site: a computed program cannot be
-# checked against the launcher list (SCRIPTS-LINT-0004). The request value keeps
-# the program name for the failure message.
-# A defect carries the first ten lines that name it, never a whole log: the
-# runner's distilled-output rule applies to the gate's own report too.
-function first_lines(text: string, limit: integer) -> string {
-    let mutable kept: list<string> = []
-    for line in text.lines() {
-        if kept.length() >= limit {
-            break
-        }
-        if line.trim_whitespace().length() > 0 {
-            kept.append(line)
-        }
+if full_run {
+    for line in gate_self.check(root, executed) {
+        results.append(line)
     }
-    return kept.join("\n")
 }
 
-# A playbook that fails names the reason at the end (`fatal:` and the recap); the
-# head of its output is only the play and task headers.
-function tail_lines(text: string, limit: integer) -> string {
-    let mutable all: list<string> = []
-    for line in text.lines() {
-        if line.trim_whitespace().length() > 0 {
-            all.append(line)
-        }
+let log = repo.log_path(root, log_file)
+let mutable log_problem = ""
+match filesystem.make_directory_tree(log.parent()) {
+    ok(_) => {}
+    error(failure) => {
+        log_problem = "log: cannot create " + log.parent().to_string() + ": " + failure.kind
     }
-    let mutable start = 0
-    if all.length() > limit {
-        start = all.length() - limit
-    }
-    let mutable kept: list<string> = []
-    let mutable index = start
-    while index < all.length() {
-        kept.append(all.get_at_index(index).value_or(""))
-        index = index + 1
-    }
-    return kept.join("\n")
 }
-
-function execute_last(root: path, request: run_request, name: string) -> list<string> {
-    match process.run(request.with_working_directory(root)) {
-        ok(completed) => {
-            if completed.exit_code == 0 {
-                return note(true, name, "")
-            }
-            let detail = completed.standard_error + "\n" + completed.standard_output
-            return note(false, name, "exit {completed.exit_code}: {tail_lines(detail, 10)}")
-        }
+if log_problem == "" {
+    match filesystem.write_file_overwrite(results.join("\n") + "\n", log) {
+        ok(_) => {}
         error(failure) => {
-            return note(false, name, "cannot run {request.program}: {failure.kind}")
+            log_problem = "log: cannot write " + log.to_string() + ": " + failure.kind
         }
     }
+}
+if log_problem != "" {
+    io.write_standard_error_line("gate: " + verdict.one_line(log_problem))
 }
 
-function execute(root: path, request: run_request, name: string) -> list<string> {
-    match process.run(request.with_working_directory(root)) {
-        ok(completed) => {
-            if completed.exit_code == 0 {
-                return note(true, name, "")
-            }
-            let detail = completed.standard_error + "\n" + completed.standard_output
-            return note(false, name, "exit {completed.exit_code}: {first_lines(detail, 10)}")
-        }
-        error(failure) => {
-            return note(false, name, "cannot run {request.program}: {failure.kind}")
-        }
-    }
-}
-
-function tracked_files(root: path) -> list<string> {
-    match process.run(process.request("git", ["ls-files", "--cached"]).with_working_directory(root)) {
-        ok(completed) => {
-            if completed.exit_code == 0 {
-                return completed.standard_output.lines()
-            }
-            return []
-        }
-        error(_failure) => {
-            return []
-        }
-    }
-}
-
-function merged_files(root: path) -> list<string> {
-    let mutable files = tracked_files(root)
-    match process.run(process.request("git", ["ls-files", "--others", "--exclude-standard"]).with_working_directory(root)) {
-        ok(completed) => {
-            if completed.exit_code == 0 {
-                for line in completed.standard_output.lines() {
-                    files.append(line)
-                }
-            }
-        }
-        error(_failure) => {}
-    }
-    return files
-}
-
-function is_credential_path(file: string) -> boolean {
-    let names = ["auth.json", "id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", ".netrc", ".git-credentials"]
-    for name in names {
-        if file == name or file.ends_with("/" + name) {
-            return true
-        }
-    }
-    return file.ends_with(".pem") or file.ends_with(".key") or file.ends_with(".p12") or file.ends_with(".pfx") or file.ends_with(".env")
-}
-
-function any_prefix(text: string, prefixes: list<string>) -> boolean {
-    for prefix in prefixes {
-        if text.starts_with(prefix) {
-            return true
-        }
-    }
-    return false
-}
-
-function any_starts(entries: list<string>, prefix: string) -> boolean {
-    for entry in entries {
-        if entry.starts_with(prefix) {
-            return true
-        }
-    }
-    return false
-}
-
-function first_version_after(text: string, marker: string) -> string {
-    for line in text.lines() {
-        if line.trim_whitespace().starts_with(marker) {
-            let captures = line.capture_groups(r"([0-9]+\.[0-9]+\.[0-9]+)").value_or([])
-            if captures.length() > 0 {
-                return captures.get_at_index(0).value_or("")
-            }
-        }
-    }
-    return ""
-}
-
-function version_parts(text: string) -> list<integer> {
-    let mutable parts: list<integer> = []
-    for piece in text.split(".") {
-        if piece.length() == 0 {
-            return []
-        }
-        match piece.parse_integer() {
-            ok(value) => {
-                parts.append(value)
-            }
-            error(_failure) => {
-                return []
-            }
-        }
-    }
-    return parts
-}
-
-function compare_versions(left: string, right: string) -> integer {
-    let left_parts = version_parts(left)
-    let right_parts = version_parts(right)
-    let mutable index = 0
-    while index < 3 {
-        let left_value = left_parts.get_at_index(index).value_or(0)
-        let right_value = right_parts.get_at_index(index).value_or(0)
-        if left_value < right_value {
-            return -1
-        }
-        if left_value > right_value {
-            return 1
-        }
-        index = index + 1
-    }
-    return 0
-}
-
-function satisfies_range(version: string, declared_range: string) -> boolean {
-    for constraint in declared_range.split(",") {
-        let text = constraint.trim_whitespace()
-        if text.length() > 0 {
-            let mutable comparison_operator = "=="
-            let mutable target = text
-            if text.starts_with(">=") {
-                comparison_operator = ">="
-                target = text.replace(">=", "")
-            } else if text.starts_with("<=") {
-                comparison_operator = "<="
-                target = text.replace("<=", "")
-            } else if text.starts_with("==") {
-                comparison_operator = "=="
-                target = text.replace("==", "")
-            } else if text.starts_with(">") {
-                comparison_operator = ">"
-                target = text.replace(">", "")
-            } else if text.starts_with("<") {
-                comparison_operator = "<"
-                target = text.replace("<", "")
-            }
-            let comparison = compare_versions(version, target)
-            if comparison_operator == ">=" and comparison < 0 {
-                return false
-            }
-            if comparison_operator == "<=" and comparison > 0 {
-                return false
-            }
-            if comparison_operator == ">" and comparison <= 0 {
-                return false
-            }
-            if comparison_operator == "<" and comparison >= 0 {
-                return false
-            }
-            if comparison_operator == "==" and comparison != 0 {
-                return false
-            }
-        }
-    }
-    return true
-}
-
-# The controller that runs the play is part of the support contract:
-# `meta/runtime.yml` declares the accepted range, and the linter rule
-# `meta-runtime[unsupported-version]` is disabled. The gate names the running
-# core when it falls outside that range instead of trusting a bare PATH.
-function check_ansible_core_range(root: path) -> list<string> {
-    let runtime = read_text(root, "meta/runtime.yml")
-    let declared_line = runtime.capture_groups(r"requires_ansible:\s*(.+)").value_or([]).get_at_index(1).value_or("")
-    let declared_range = declared_line.trim_whitespace().replace("\"", "")
-    let mutable result: list<string> = []
-    for problem in note(declared_range.length() > 0, "ansible-core range declared", "meta/runtime.yml does not declare a quoted `requires_ansible`") {
-        result.append(problem)
-    }
-    if declared_range.length() == 0 {
-        return result
-    }
-    let mutable core = ""
-    match process.run(process.request("ansible", ["--version"]).with_working_directory(root)) {
-        ok(completed) => {
-            if completed.exit_code == 0 {
-                core = completed.standard_output.capture_groups(r"ansible \[core ([0-9]+\.[0-9]+\.[0-9]+)\]").value_or([]).get_at_index(1).value_or("")
-            }
-        }
-        error(_failure) => {}
-    }
-    for problem in note(core.length() > 0, "ansible-core version readable", "`ansible --version` does not name a core version") {
-        result.append(problem)
-    }
-    if core.length() == 0 {
-        return result
-    }
-    for problem in note(satisfies_range(core, declared_range), "ansible-core in range", "core {core} not in {declared_range}") {
-        result.append(problem)
-    }
-    return result
-}
-
-function git_search(root: path, arguments: list<string>, name: string) -> list<string> {
-    match process.run(process.request("git", arguments).with_working_directory(root)) {
-        ok(completed) => {
-            if completed.exit_code == 1 {
-                return note(true, name, "")
-            }
-            if completed.exit_code == 0 {
-                return note(false, name, completed.standard_output.trim_whitespace())
-            }
-            return note(false, name, "git exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}")
-        }
-        error(failure) => {
-            return note(false, name, "cannot run git: {failure.kind}")
-        }
-    }
-}
-
-function git_grep(root: path, flags: list<string>, pattern: string, paths: list<string>) -> list<string> {
-    let mutable arguments = ["grep", "-n", "--untracked"]
-    for flag in flags {
-        arguments.append(flag)
-    }
-    arguments.append("-e")
-    arguments.append(pattern)
-    arguments.append("--")
-    for entry in paths {
-        arguments.append(entry)
-    }
-    match process.run(process.request("git", arguments).with_working_directory(root)) {
-        ok(completed) => {
-            if completed.exit_code == 0 {
-                return completed.standard_output.lines()
-            }
-            if completed.exit_code == 1 {
-                match process.run(process.request("git", ["ls-files", "--cached"]).with_working_directory(root)) {
-                    ok(indexed) => {
-                        if indexed.exit_code != 0 {
-                            return ["! git grep could not read the index ({indexed.exit_code}): {indexed.standard_error.trim_whitespace()}"]
-                        }
-                        return []
-                    }
-                    error(failure) => {
-                        return ["! cannot run git: {failure.kind}"]
-                    }
-                }
-            }
-            # A git error is not an empty result: the sentinel line belongs to no
-            # owner, so a failure turns the check red instead of passing.
-            return ["! git grep failed ({completed.exit_code}): {completed.standard_error.trim_whitespace()}"]
-        }
-        error(failure) => {
-            return ["! cannot run git: {failure.kind}"]
-        }
-    }
-}
-
-function git_grep_literal(root: path, pattern: string, paths: list<string>) -> list<string> {
-    return git_grep(root, ["--fixed-strings"], pattern, paths)
-}
-
-function git_grep_regex(root: path, pattern: string, paths: list<string>) -> list<string> {
-    return git_grep(root, ["--extended-regexp"], pattern, paths)
-}
-
-# `git grep` prints `path:line:text`. A comment cannot write a file, so it is
-# not a writer; a line of another file is.
-function code_lines(lines: list<string>) -> list<string> {
-    let mutable kept: list<string> = []
-    for line in lines {
-        if not line.contains(":#") {
-            kept.append(line)
-        }
-    }
-    return kept
-}
-
-function lines_outside_file(lines: list<string>, owner: string) -> list<string> {
-    let mutable outside: list<string> = []
-    for line in code_lines(lines) {
-        if not line.starts_with(owner + ":") {
-            outside.append(line)
-        }
-    }
-    return outside
-}
-
-function lines_outside_directory(lines: list<string>, directory: string) -> list<string> {
-    let mutable outside: list<string> = []
-    for line in code_lines(lines) {
-        if not line.starts_with(directory) {
-            outside.append(line)
-        }
-    }
-    return outside
-}
-
-# One owner of the host-wide `/etc/containers/*.conf.d/99-*-podman.conf` names.
-# The role writes the account's configuration in its home now; both host-wide
-# names survive only as removal targets. Untracked files count: one is still a
-# second writer on the machine that runs the role.
-function check_registries_owner(root: path) -> list<string> {
-    let owner = "roles/podman/defaults/main.yml"
-    let engine_dir = "roles/podman/"
-    # Only a default, a variable, a task, a template or a handler can write a
-    # file; prose in a role README or an argument spec describes a name without
-    # owning it.
-    let code_paths = [
-        "roles/*/defaults/**",
-        "roles/*/vars/**",
-        "roles/*/tasks/**",
-        "roles/*/templates/**",
-        "roles/*/handlers/**",
-        "playbooks/**"
-    ]
-    let mutable result: list<string> = []
-    let legacy = git_grep_literal(root, "99-podman.conf", code_paths)
-    for problem in note(lines_outside_file(legacy, owner).length() == 0, "one registries writer", lines_outside_file(legacy, owner).join("; ")) {
-        result.append(problem)
-    }
-    for problem in note(code_lines(legacy).length() > 0, "retired drop-in removed", "no tracked file names `99-podman.conf`, so nothing removes the drop-in the edition roles wrote") {
-        result.append(problem)
-    }
-    # The product promises one `99-*podman*` file, not one spelling of it:
-    # any other name of that shape is a second writer.
-    let dropins = git_grep_regex(root, "99-[A-Za-z0-9_-]*podman[.]conf", code_paths)
-    for problem in note(lines_outside_file(dropins, owner).length() == 0, "one podman drop-in name", lines_outside_file(dropins, owner).join("; ")) {
-        result.append(problem)
-    }
-    let directories = git_grep_literal(root, "registries.conf.d", code_paths)
-    for problem in note(lines_outside_file(directories, owner).length() == 0, "registries directory owner", lines_outside_file(directories, owner).join("; ")) {
-        result.append(problem)
-    }
-    # A writer may name one of the engine's variables instead of the path: the
-    # account's configuration files too, because a second file beside them is
-    # the collision this check exists for.
-    for variable in ["podman_config_dir", "podman_containers_file", "podman_registries_file", "podman_policy_file", "podman_legacy_registries_dir", "podman_legacy_containers_dir"] {
-        let lines = git_grep_literal(root, variable, code_paths)
-        for problem in note(lines_outside_directory(lines, engine_dir).length() == 0, "engine configuration variable owner", lines_outside_directory(lines, engine_dir).join("; ")) {
-            result.append(problem)
-        }
-    }
-    # The account's files are the destinations; the two host-wide names are
-    # removal targets only. A task that writes `99-container-podman.conf` again
-    # would give the account two writers of one configuration.
-    let main = read_text(root, "roles/podman/tasks/main.yml")
-    for problem in note(not main.contains("99-container-podman.conf"), "host-wide drop-in removed only", "roles/podman/tasks/main.yml still writes `99-container-podman.conf`") {
-        result.append(problem)
-    }
-    for problem in note(read_text(root, owner).contains("99-container-podman.conf"), "retired product drop-in removed", "{owner} does not name `99-container-podman.conf` in its removal list") {
-        result.append(problem)
-    }
-    for variable in ["podman_containers_file", "podman_registries_file", "podman_policy_file"] {
-        for problem in note(main.contains(variable), "account configuration written", "roles/podman/tasks/main.yml does not write `{variable}`") {
-            result.append(problem)
-        }
-    }
-    # The removal task has a file of its own, so the state asserted here is the
-    # state of that task and not of another `state: absent` in the role.
-    let stale = read_text(root, "roles/podman/tasks/stale.yml")
-    for problem in note(stale.contains("podman_stale_config_files") and stale.contains("state: absent") and not stale.contains("state: present"), "stale drop-in removed", "roles/podman/tasks/stale.yml does not remove `podman_stale_config_files` with `state: absent`") {
-        result.append(problem)
-    }
-    for problem in note(read_text(root, "roles/podman/tasks/main.yml").contains("include_tasks: stale.yml"), "stale drop-in included", "roles/podman/tasks/main.yml does not include `stale.yml`") {
-        result.append(problem)
-    }
-    return result
-}
-
-# The base image is built by the site, not here (a container build in CI is a
-# deliberate no-go), so the gate reads what can be read without a builder: the
-# digest the base is pinned to, the labels that name the product and the
-# licence, and the root state. A stale `version` label is what D42 found.
-function check_base_image(root: path) -> list<string> {
-    let image = read_text(root, "images/base/Containerfile")
-    let readme = read_text(root, "README.md")
-    let mutable result: list<string> = []
-    for problem in note(image.contains("@sha256:"), "base digest pinned", "images/base/Containerfile: FROM is not pinned by digest") {
-        result.append(problem)
-    }
-    for problem in note(image.contains("org.opencontainers.image.source=\"https://github.com/benmoussa-younes/container\""), "base source label", "images/base/Containerfile: the source label is missing") {
-        result.append(problem)
-    }
-    for problem in note(image.contains("org.opencontainers.image.licenses=\"AGPL-3.0-or-later\""), "base licence label", "images/base/Containerfile: the licence label is missing") {
-        result.append(problem)
-    }
-    for problem in note(image.contains("org.opencontainers.image.version=\"$\{VERSION\}\""), "base version from the build", "images/base/Containerfile: the version label is hardcoded") {
-        result.append(problem)
-    }
-    for problem in note(image.contains("passwd -l root"), "base root locked", "images/base/Containerfile: root is not locked") {
-        result.append(problem)
-    }
-    for problem in note(readme.contains("--build-arg VERSION"), "base build command passes the version", "README.md: the documented build does not pass VERSION") {
-        result.append(problem)
-    }
-    # The FROM digest and the label that names it must be the same digest, or
-    # the image claims a base it was not built from.
-    let mutable from_digest = ""
-    let mutable label_digest = ""
-    for line in image.lines() {
-        if line.starts_with("FROM ") {
-            from_digest = line.capture_groups(r"sha256:[0-9a-f]{64}").value_or([]).get_at_index(0).value_or("")
-        }
-        if line.contains("org.opencontainers.image.base.digest=") {
-            label_digest = line.capture_groups(r"sha256:[0-9a-f]{64}").value_or([]).get_at_index(0).value_or("")
-        }
-    }
-    for problem in note(from_digest.length() > 0 and from_digest == label_digest, "base digest matches its label", "images/base/Containerfile: FROM={from_digest} label={label_digest}") {
-        result.append(problem)
-    }
-    # Reproducibility is the snapshot pin plus the fixed timestamp; the four
-    # volatile files are purged, and the package set is archived in the image.
-    for problem in note(image.contains("snapshot.debian.org/archive/debian/") and image.contains("snapshot.debian.org/archive/debian-security/"), "base pinned to a snapshot", "images/base/Containerfile: apt is not pinned to snapshot.debian.org") {
-        result.append(problem)
-    }
-    for problem in note(image.contains("Check-Valid-Until=false"), "snapshot validity flag", "images/base/Containerfile: the snapshot security suite needs Acquire::Check-Valid-Until=false") {
-        result.append(problem)
-    }
-    for problem in note(image.contains("build-manifest.txt") and image.contains("build-manifest.sha256"), "base package manifest", "images/base/Containerfile: the package manifest is missing") {
-        result.append(problem)
-    }
-    let refreshed = read_text(root, "images/base/REFRESHED").trim_whitespace()
-    for problem in note(refreshed.matches(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$").value_or(false), "base refresh date", "images/base/REFRESHED is not an ISO date: `{refreshed}`") {
-        result.append(problem)
-    }
-    # The digest is a month-scale dependency: a hard 30-day bound forces the
-    # refresh instead of letting the base drift. Move the constant, not the date,
-    # if the cadence changes.
-    let mutable age_ok = false
-    match process.run(process.request("date", ["-u", "-d", refreshed, "+%s"])) {
-        ok(refreshed_run) => {
-            if refreshed_run.exit_code == 0 {
-                match refreshed_run.standard_output.trim_whitespace().parse_integer() {
-                    ok(refreshed_stamp) => {
-                        match process.run(process.request("date", ["-u", "+%s"])) {
-                            ok(now_run) => {
-                                match now_run.standard_output.trim_whitespace().parse_integer() {
-                                    ok(now_value) => {
-                                        age_ok = now_value >= refreshed_stamp and now_value - refreshed_stamp <= 30 * 86400
-                                    }
-                                    error(_failure) => {}
-                                }
-                            }
-                            error(_failure) => {}
-                        }
-                    }
-                    error(_failure) => {}
-                }
-            }
-        }
-        error(_failure) => {}
-    }
-    for problem in note(age_ok, "base refreshed within 30 days", "images/base/REFRESHED is `{refreshed}`: refresh the FROM digest, the snapshot timestamp and this date") {
-        result.append(problem)
-    }
-    return result
-}
-
-# The subordinate ID planner decides what `/etc/subuid` and `/etc/subgid` must
-# say. It is the one piece of the engine the role must get right before it
-# writes: an overlapping range is a corruption vector, and a range the account
-# cannot use is an engine that never starts. The cases are fixtures, so a
-# change to the planner is proven against the host states it has to survive.
-function check_subid_plan(root: path) -> list<string> {
-    let planner = "roles/podman/files/subid-plan.awk"
-    let cases = [
-        "ok|ok|100000|65536|alice|passwd|group|OK 100000 65536",
-        "empty|empty|100000|65536|alice|passwd|group|ADD 100000 65536\nPLAN 100000 65536",
-        "add after|add-after|100000|65536|alice|passwd|group|ADD 165536 65536\nPLAN 165536 65536",
-        "add gap|add-gap|100000|65536|alice|passwd|group|ADD 165536 65536\nPLAN 165536 65536",
-        "desktop|desktop|100000|65536|container|passwd-desktop|group-desktop|ADD 231072 65536\nPLAN 231072 65536",
-        "host uid in block|empty|100000|65536|alice|passwd-high|group-high|ADD 165536 65536\nPLAN 165536 65536",
-        "conflict|conflict|100000|65536|alice|passwd|group|CONFLICT 100000 65536 bob\nREMOVE uid 100000 65536\nREMOVE gid 100000 65536\nPLAN 165536 65536",
-        "small|small|100000|65536|alice|passwd|group|SMALL 100000 6553\nREMOVE uid 100000 6553\nREMOVE gid 100000 6553\nPLAN 100000 65536",
-        "mismatch|mismatch|100000|65536|alice|passwd|group|MISMATCH 100000 200000\nREMOVE uid 100000 65536\nREMOVE gid 200000 65536\nPLAN 100000 65536",
-        "half|half|100000|65536|alice|passwd|group|HALF gid\nREMOVE uid 100000 65536\nPLAN 100000 65536",
-        "multi|multi|100000|65536|alice|passwd|group|MULTI uid 2\nREMOVE uid 100000 65536\nREMOVE uid 200000 32768\nREMOVE gid 100000 65536\nPLAN 100000 65536",
-        "malformed line|badline|100000|65536|bob|passwd|group|BADLINE uid bob:100000",
-        "malformed account line|empty|100000|65536|alice|badpasswd|group|BADLINE passwd alice:x:no-uid",
-        "own uid in block|empty|100000|65536|alice|passwd-self|group-self|ADD 165536 65536\nPLAN 165536 65536",
-        "count at maximum|empty|100000|1048576|alice|passwd|group|ADD 100000 1048576\nPLAN 100000 1048576",
-        "count past maximum|empty|100000|1048577|alice|passwd|group|BADARG count",
-        "base past 2^32|empty|4294901760|65536|alice|passwd|group|BADARG base",
-        "name with a separator|ok|100000|65536|alice:bob|passwd|group|BADARG name",
-        "base 0|badarg-base|0|65536|alice|passwd|group|BADARG base",
-        "count 0|empty|100000|0|alice|passwd|group|BADARG count",
-        "count too big|empty|100000|4000000000|alice|passwd|group|BADARG count"
-    ]
-    let mutable result: list<string> = []
-    for entry in cases {
-        let fields = entry.split("|")
-        if fields.length() != 8 {
-            for problem in note(false, "subid plan case", "`{entry}` does not carry eight fields") {
-                result.append(problem)
-            }
-            continue
-        }
-        let label = fields.get_at_index(0).value_or("")
-        let fixture = fields.get_at_index(1).value_or("")
-        let base = fields.get_at_index(2).value_or("")
-        let count = fields.get_at_index(3).value_or("")
-        let user = fields.get_at_index(4).value_or("")
-        let passwd_fixture = fields.get_at_index(5).value_or("")
-        let group = fields.get_at_index(6).value_or("")
-        let want = fields.get_at_index(7).value_or("")
-        let uid = "tests/fixtures/subid/{fixture}.subuid"
-        let gid = "tests/fixtures/subid/{fixture}.subgid"
-        let passwd_file = "tests/fixtures/subid/{passwd_fixture}"
-        let group_file = "tests/fixtures/subid/{group}"
-        let request = process.request("awk", [
-            "-f", planner,
-            "-v", "user={user}",
-            "-v", "base={base}",
-            "-v", "count={count}",
-            "-v", "uidfile={uid}",
-            "-v", "gidfile={gid}",
-            "-v", "passwdfile={passwd_file}",
-            "-v", "groupfile={group_file}",
-            uid,
-            gid,
-            passwd_file,
-            group_file
-        ])
-        match process.run(request.with_working_directory(root)) {
-            ok(completed) => {
-                if completed.exit_code != 0 {
-                    for problem in note(false, "subid plan {label}", "awk exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}") {
-                        result.append(problem)
-                    }
-                } else {
-                    let got = completed.standard_output.trim_whitespace()
-                    for problem in note(got == want, "subid plan {label}", "got `{got}` want `{want}`") {
-                        result.append(problem)
-                    }
-                }
-            }
-            error(failure) => {
-                for problem in note(false, "subid plan {label}", "cannot run awk: {failure.kind}") {
-                    result.append(problem)
-                }
-            }
-        }
-    }
-    return result
-}
-
-# Writing the range is not using it. The role must remove an unusable range
-# before adding one, let the account's pause process adopt the new mapping, and
-# read the mapping back from the kernel.
-function check_subid_wiring(root: path) -> list<string> {
-    let tasks = read_text(root, "roles/podman/tasks/main.yml")
-    let apply = read_text(root, "roles/podman/tasks/subuid.yml")
-    let plan = read_text(root, "roles/podman/tasks/subuid-plan.yml")
-    let defaults = read_text(root, "roles/podman/defaults/main.yml")
-    let mutable result: list<string> = []
-    for problem in note(tasks.contains("include_tasks: subuid.yml"), "subid included", "roles/podman/tasks/main.yml does not include `subuid.yml`") {
-        result.append(problem)
-    }
-    for problem in note(apply.contains("include_tasks: subuid-plan.yml"), "subid plan applied", "roles/podman/tasks/subuid.yml does not include `subuid-plan.yml`") {
-        result.append(problem)
-    }
-    for problem in note(apply.contains("podman system migrate"), "subid migrate", "roles/podman/tasks/subuid.yml does not run `podman system migrate` after a change") {
-        result.append(problem)
-    }
-    for problem in note(apply.contains("podman unshare cat ") and apply.contains("/proc/self/uid_map") and apply.contains("/proc/self/gid_map"), "subid mapping read back", "roles/podman/tasks/subuid.yml does not read the kernel's uid_map and gid_map back") {
-        result.append(problem)
-    }
-    for problem in note(plan.contains("podman_subuid_repair"), "subid repair declared", "roles/podman/tasks/subuid-plan.yml does not gate the removal of an unusable range on `podman_subuid_repair`") {
-        result.append(problem)
-    }
-    # The plan runs on the target, not on the controller: a site reaches its
-    # hosts over SSH, and the role's directory exists on the controller only. The
-    # program is carried as content on stdin; a controller path in the invocation
-    # is the defect that broke the desktop converge with an empty answer (awk
-    # exits 2 and writes its error to stderr, so stdout is empty).
-    for problem in note(plan.contains("lookup('file', 'subid-plan.awk')"), "subid plan program carried", "roles/podman/tasks/subuid-plan.yml does not carry `files/subid-plan.awk` to the target") {
-        result.append(problem)
-    }
-    for problem in note(plan.contains("stdin:"), "subid plan program on stdin", "roles/podman/tasks/subuid-plan.yml does not pass the program on stdin") {
-        result.append(problem)
-    }
-    for problem in note(not plan.contains("role_path"), "subid plan has no controller path", "roles/podman/tasks/subuid-plan.yml names a path of the controller (`role_path`), which the target does not have") {
-        result.append(problem)
-    }
-    # `/proc/self/uid_map` pads its columns: a comparison without normalisation
-    # never matches, which is what the first version of this role did.
-    for problem in note(apply.contains("podman_subid_map_lines") and apply.contains("regex_replace"), "subid map normalised", "roles/podman/tasks/subuid.yml compares the kernel's padded map lines without normalising them") {
-        result.append(problem)
-    }
-    for problem in note(defaults.matches(r"(?m)^[ \t]*-[ \t]+catatonit[ \t]*$").value_or(false), "init package declared", "roles/podman/defaults/main.yml does not list catatonit as a package, which the Quadlet default `RunInit=true` needs") {
-        result.append(problem)
-    }
-    return result
-}
-
-# Every `.scs` under `tools/` carries a shebang `ansible-test` does not know, and
-# each `tests/sanity/ignore-<version>.txt` must name it: the files are per
-# `ansible-core` version, so the check walks whatever is tracked instead of a
-# hard-coded list. This is the defect that failed the CI of PR #10 while the gate
-# was green.
-function check_sanity_ignores(root: path) -> list<string> {
-    let mutable scripts: list<string> = []
-    let mutable ignores: list<string> = []
-    for file in tracked_files(root) {
-        if file.starts_with("tools/") and file.ends_with(".scs") {
-            scripts.append(file)
-        }
-        if file.starts_with("tests/sanity/ignore-") and file.ends_with(".txt") {
-            ignores.append(file)
-        }
-    }
-    let mutable result: list<string> = []
-    for ignore in ignores {
-        let text = read_text(root, ignore)
-        let mutable missing: list<string> = []
-        for script in scripts {
-            if not text.contains(script + " shebang") {
-                missing.append(script)
-            }
-        }
-        for problem in note(missing.length() == 0, "sanity ignore {ignore}", missing.join(", ")) {
-            result.append(problem)
-        }
-    }
-    for problem in note(ignores.length() > 0, "sanity ignore files present", "no tests/sanity/ignore-*.txt is tracked") {
-        result.append(problem)
-    }
-    return result
-}
-
-function check_paths(root: path) -> list<string> {
-    let files = tracked_files(root)
-    let mutable result: list<string> = []
-    for problem in note(files.length() > 0, "index is not empty", "") {
-        result.append(problem)
-    }
-    let mutable forbidden: list<string> = []
-    for file in files {
-        if file.starts_with("docs/") or file.starts_with("ci/") or file.starts_with("bench/") or file.starts_with("runs/") {
-            forbidden.append(file)
-        }
-        if file.starts_with(".opencode/") {
-            forbidden.append(file)
-        }
-        if file.starts_with(".ansible/") or file.starts_with("dist/") or file.starts_with("artifacts/") {
-            forbidden.append(file)
-        }
-        if file.starts_with("inventories/") and not file.starts_with("inventories/example/") {
-            forbidden.append(file)
-        }
-        if file.starts_with("scripts/") or file.ends_with(".bcs") {
-            forbidden.append(file)
-        }
-    }
-    for file in merged_files(root) {
-        if is_credential_path(file) {
-            forbidden.append(file)
-        }
-    }
-    for problem in note(forbidden.length() == 0, "no forbidden path", forbidden.join(", ")) {
-        result.append(problem)
-    }
-    return result
-}
-
-function check_required(root: path) -> list<string> {
-    let required = [
-        "VERSION",
-        "galaxy.yml",
-        "requirements-dev.txt",
-        "meta/runtime.yml",
-        "README.md",
-        "CHANGELOG.md",
-        "LICENSE",
-        "NOTICE",
-        "REUSE.toml",
-        "LICENSES/AGPL-3.0-or-later.txt",
-        "playbooks/site.yml",
-        "roles/README.md",
-        "roles/account/defaults/main.yml",
-        "roles/account/meta/argument_specs.yml",
-        "roles/account/tasks/main.yml",
-        "roles/account/tasks/read-back.yml",
-        "roles/account/tasks/validate.yml",
-        "roles/podman/tasks/main.yml",
-        "roles/podman/tasks/subuid.yml",
-        "roles/podman/tasks/subuid-plan.yml",
-        "roles/podman/files/subid-plan.awk",
-        "roles/podman/meta/argument_specs.yml",
-        "roles/quadlet/tasks/main.yml",
-        "roles/quadlet/meta/argument_specs.yml",
-        "inventories/example/hosts.yml",
-        "tests/playbooks/subid.yml",
-        "tests/playbooks/podman.yml",
-        "tests/playbooks/quadlet.yml",
-        "tests/playbooks/verify-sandbox.yml",
-        "tests/playbooks/account.yml",
-        "tests/inventories/sandbox/hosts.yml",
-        "tools/scripts/binaries/gate.scs",
-        "tools/scripts/binaries/verify-sandbox.scs",
-        ".github/workflows/ci.yml",
-        ".github/workflows/release.yml"
-    ]
-    let mutable missing: list<string> = []
-    for file in required {
-        if not filesystem.path_exists(root / file) {
-            missing.append(file)
-        }
-    }
-    return note(missing.length() == 0, "required files", missing.join(", "))
-}
-
-function check_version(root: path) -> list<string> {
-    let version = read_text(root, "VERSION").trim_whitespace()
-    let mutable result: list<string> = []
-    for problem in note(version.matches(r"^[0-9]+\.[0-9]+\.[0-9]+$").value_or(false), "VERSION is semver", version) {
-        result.append(problem)
-    }
-    let galaxy = first_version_after(read_text(root, "galaxy.yml"), "version:")
-    for problem in note(galaxy == version, "galaxy.yml version", "galaxy={galaxy} VERSION={version}") {
-        result.append(problem)
-    }
-    let changelog = read_text(root, "CHANGELOG.md")
-    for problem in note(changelog.contains("## [" + version + "]"), "CHANGELOG entry", "no `## [{version}]` heading") {
-        result.append(problem)
-    }
-    return result
-}
-
-# A version is written in four places a reader trusts: `VERSION`,
-# `galaxy.yml`, the README badge and a release link, and the supported-version
-# table of SECURITY.md. A change that bumps one and not the others ships a lie.
-function check_documented_versions(root: path) -> list<string> {
-    let version = read_text(root, "VERSION").trim_whitespace()
-    let components = version.split(".")
-    let minor = "{components.get_at_index(0).value_or("0")}.{components.get_at_index(1).value_or("0")}"
-    let readme = read_text(root, "README.md")
-    let security = read_text(root, "SECURITY.md")
-    let mutable result: list<string> = []
-    for problem in note(readme.contains("release-{version}-"), "README badge version", "README.md badge does not name `{version}`") {
-        result.append(problem)
-    }
-    for problem in note(readme.contains("releases/tag/v{version}"), "README release link", "README.md does not link `v{version}`") {
-        result.append(problem)
-    }
-    for problem in note(security.contains("| {minor}.x | yes |"), "SECURITY supported version", "SECURITY.md does not list `{minor}.x` as supported") {
-        result.append(problem)
-    }
-    for problem in note(read_text(root, "AGENTS.md").contains("version `{version}`"), "AGENTS collection version", "AGENTS.md does not name the collection version `{version}`") {
-        result.append(problem)
-    }
-    return result
-}
-
-# Debian's user manager sees only the controllers `user@.service` delegates:
-# `Delegate=pids memory cpu` leaves `cpuset` and `io` out, so a rootless unit
-# cannot set them. The product records the limit and the host-scope override;
-# this check fails when the record loses the default or the override, which is
-# how a documented limitation silently becomes a claim.
-function check_cgroup_delegation(root: path) -> list<string> {
-    let readme = read_text(root, "README.md")
-    let mutable result: list<string> = []
-    # The path alone is not the record: the check also demands the measured
-    # answer `cpu memory pids`, which the override string does not carry, so
-    # deleting the default's substance fails even when the path and the recipe
-    # stay (the first version keyed on the path and missed it).
-    for problem in note(readme.contains("/usr/lib/systemd/system/user@.service") and readme.contains("cpu memory pids"), "cgroup delegation default documented", "README.md does not name Debian's `user@.service` and the `cpu memory pids` it delegates") {
-        result.append(problem)
-    }
-    for problem in note(readme.contains("Delegate=pids memory cpu cpuset io"), "cgroup delegation override documented", "README.md does not carry the host-scope override `Delegate=pids memory cpu cpuset io`") {
-        result.append(problem)
-    }
-    return result
-}
-
-function check_identity(root: path) -> list<string> {
-    let galaxy = read_text(root, "galaxy.yml")
-    let readme = read_text(root, "README.md")
-    let mutable result: list<string> = []
-    for problem in note(galaxy.contains("namespace: benmoussa"), "namespace", "galaxy.yml does not declare `namespace: benmoussa`") {
-        result.append(problem)
-    }
-    for problem in note(galaxy.contains("name: container"), "collection name", "galaxy.yml does not declare `name: container`") {
-        result.append(problem)
-    }
-    for problem in note(readme.contains("benmoussa.container"), "README FQCN", "README.md does not name `benmoussa.container`") {
-        result.append(problem)
-    }
-    return result
-}
-
-function sha256(root: path, relative: string) -> string {
-    match process.run(process.request("sha256sum", [relative]).with_working_directory(root)) {
-        ok(completed) => {
-            if completed.exit_code == 0 {
-                return completed.standard_output.split(" ").get_at_index(0).value_or("")
-            }
-            return ""
-        }
-        error(_failure) => {
-            return ""
-        }
-    }
-}
-
-function check_licences(root: path, with_gpl: boolean) -> list<string> {
-    let agpl_hash = "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
-    let cc_hash = "28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5"
-    let gpl_hash = "edaef632cbb643e4e7a221717a6c441a4c1a7c918e6e4d56debc3d8739b233f6"
-    let mutable result: list<string> = []
-    for problem in note(sha256(root, "LICENSE") == agpl_hash, "LICENSE text", "LICENSE is not the AGPL-3.0 text") {
-        result.append(problem)
-    }
-    for problem in note(sha256(root, "LICENSES/AGPL-3.0-or-later.txt") == agpl_hash, "AGPL text", "LICENSES/AGPL-3.0-or-later.txt is not the AGPL-3.0 text") {
-        result.append(problem)
-    }
-    for problem in note(sha256(root, "LICENSES/CC-BY-SA-4.0.txt") == cc_hash, "CC-BY-SA text", "LICENSES/CC-BY-SA-4.0.txt is not the CC-BY-SA-4.0 text") {
-        result.append(problem)
-    }
-    if with_gpl {
-        for problem in note(sha256(root, "LICENSES/GPL-2.0-or-later.txt") == gpl_hash, "GPL-2 text", "LICENSES/GPL-2.0-or-later.txt is not the GPL-2.0 text") {
-            result.append(problem)
-        }
-    }
-    let galaxy = read_text(root, "galaxy.yml")
-    for problem in note(galaxy.contains("AGPL-3.0-or-later"), "galaxy AGPL", "galaxy.yml does not declare AGPL-3.0-or-later") {
-        result.append(problem)
-    }
-    for problem in note(galaxy.contains("CC-BY-SA-4.0"), "galaxy CC-BY-SA", "galaxy.yml does not declare CC-BY-SA-4.0") {
-        result.append(problem)
-    }
-    let notice = read_text(root, "NOTICE")
-    for problem in note(notice.contains("AGPL-3.0-or-later"), "NOTICE AGPL", "NOTICE does not name AGPL-3.0-or-later") {
-        result.append(problem)
-    }
-    for problem in note(notice.contains("CC-BY-SA-4.0"), "NOTICE CC-BY-SA", "NOTICE does not name CC-BY-SA-4.0") {
-        result.append(problem)
-    }
-    if with_gpl {
-        for problem in note(galaxy.contains("GPL-2.0-or-later"), "galaxy GPL", "galaxy.yml does not declare GPL-2.0-or-later") {
-            result.append(problem)
-        }
-        for problem in note(notice.contains("GPL-2.0-or-later"), "NOTICE GPL", "NOTICE does not name GPL-2.0-or-later") {
-            result.append(problem)
-        }
-    }
-    return result
-}
-
-function check_archive(root: path) -> list<string> {
-    let version = read_text(root, "VERSION").trim_whitespace()
-    let mutable result: list<string> = []
-    match filesystem.make_temporary_directory("container-gate-") {
-        ok(directory) => {
-            let build = process.run(process.request("ansible-galaxy", ["collection", "build", "--output-path", directory.to_string()]).with_working_directory(root))
-            match build {
-                ok(completed) => {
-                    if completed.exit_code != 0 {
-                        for problem in note(false, "collection build", "exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}") {
-                            result.append(problem)
-                        }
-                    } else {
-                        let archive = directory / "benmoussa-container-{version}.tar.gz"
-                        if not filesystem.path_exists(archive) {
-                            for problem in note(false, "collection archive", archive.to_string()) {
-                                result.append(problem)
-                            }
-                        } else {
-                            match process.run(process.request("tar", ["-tzf", archive.to_string()])) {
-                                ok(listing) => {
-                                    let entries = listing.standard_output.lines()
-                                    let required = [
-                                        "roles/",
-                                        "playbooks/",
-                                        "meta/runtime.yml",
-                                        "MANIFEST.json",
-                                        "FILES.json",
-                                        "README.md",
-                                        "CHANGELOG.md",
-                                        "LICENSE",
-                                        "NOTICE",
-                                        "REUSE.toml",
-                                        "LICENSES/"
-                                    ]
-                                    let mutable missing: list<string> = []
-                                    for entry in required {
-                                        if not any_starts(entries, entry) {
-                                            missing.append(entry)
-                                        }
-                                    }
-                                    # What the collection is, measured from the archive it
-                                    # builds. Every other tracked path must be excluded by
-                                    # `build_ignore`: the check keys on this list, never on
-                                    # `build_ignore` itself, so a pattern that drifts (a typo,
-                                    # a deleted line) ships a path that is named here.
-                                    let shipped = [
-                                        "roles/",
-                                        "playbooks/",
-                                        "meta/",
-                                        "images/",
-                                        "LICENSES/",
-                                        "README.md",
-                                        "CHANGELOG.md",
-                                        "VERSION",
-                                        "LICENSE",
-                                        "NOTICE",
-                                        "REUSE.toml",
-                                        "MANIFEST.json",
-                                        "FILES.json"
-                                    ]
-                                    let mutable present: list<string> = []
-                                    for entry in entries {
-                                        if not any_prefix(entry, shipped) or is_credential_path(entry) {
-                                            present.append(entry)
-                                        }
-                                    }
-                                    for problem in note(missing.length() == 0, "archive content", missing.join(", ")) {
-                                        result.append(problem)
-                                    }
-                                    for problem in note(present.length() == 0, "archive carries only the collection", present.join(", ")) {
-                                        result.append(problem)
-                                    }
-                                }
-                                error(failure) => {
-                                    for problem in note(false, "archive listing", failure.kind) {
-                                        result.append(problem)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                error(failure) => {
-                    for problem in note(false, "collection build", "cannot run ansible-galaxy: {failure.kind}") {
-                        result.append(problem)
-                    }
-                }
-            }
-            match filesystem.remove_directory_tree(directory) {
-                ok(_) => {}
-                error(failure) => {
-                    io.write_standard_error_line("gate: cannot remove {directory.to_string()}: {failure.kind}")
-                }
-            }
-        }
-        error(failure) => {
-            for problem in note(false, "temporary directory", failure.kind) {
-                result.append(problem)
-            }
-        }
-    }
-    return result
-}
-
-let mutable failures: list<string> = []
-for problem in check_paths(root) {
-    failures.append(problem)
-}
-for problem in check_sanity_ignores(root) {
-    failures.append(problem)
-}
-for problem in check_required(root) {
-    failures.append(problem)
-}
-for problem in check_version(root) {
-    failures.append(problem)
-}
-for problem in check_ansible_core_range(root) {
-    failures.append(problem)
-}
-for problem in check_identity(root) {
-    failures.append(problem)
-}
-for problem in check_documented_versions(root) {
-    failures.append(problem)
-}
-for problem in check_cgroup_delegation(root) {
-    failures.append(problem)
-}
-for problem in check_registries_owner(root) {
-    failures.append(problem)
-}
-for problem in check_base_image(root) {
-    failures.append(problem)
-}
-for problem in check_subid_plan(root) {
-    failures.append(problem)
-}
-for problem in check_subid_wiring(root) {
-    failures.append(problem)
-}
-for problem in check_licences(root, false) {
-    failures.append(problem)
-}
-function check_secret_shapes(root: path) -> list<string> {
-    let matches = git_grep(root, ["-i", "--extended-regexp"], secrets.joined(), [".", ":(exclude)LICENSES", ":(exclude)tools/scripts/modules/secrets.scs", ":(exclude)inventories"])
-    let mutable result = note(matches.length() == 0, "no secret shape", matches.join(", "))
-    # `ansible-galaxy collection build` reads the working tree, not the index:
-    # an ignored file under a shipped directory would reach the archive while
-    # `git grep --untracked` skips it. `--no-exclude-standard` includes those
-    # files, so a credential in one is caught before it is packaged.
-    let shipped = ["roles", "playbooks", "meta", "images", "LICENSES"]
-    let ignored = git_grep(root, ["-i", "--extended-regexp", "--no-exclude-standard"], secrets.joined(), shipped)
-    for problem in note(ignored.length() == 0, "no secret shape in shipped files", ignored.join(", ")) {
-        result.append(problem)
-    }
-    for problem in git_search(root, ["grep", "--cached", "-IniE", "-e", secrets.joined(), "--", "inventories"], "no secret shape in tracked inventories") {
-        result.append(problem)
-    }
-    return result
-}
-
-for problem in check_secret_shapes(root) {
-    failures.append(problem)
-}
-for problem in execute(root, process.request("ansible-lint", ["playbooks", "roles", "tests"]), "ansible-lint") {
-    failures.append(problem)
-}
-for problem in execute(root, process.request("yamllint", ["-c", ".yamllint", "roles", "playbooks", "inventories", "tests"]), "yamllint") {
-    failures.append(problem)
-}
-for problem in execute(root, process.request("reuse", ["lint"]), "reuse lint") {
-    failures.append(problem)
-}
-for playbook in ["playbooks/site.yml", "tests/playbooks/subid.yml", "tests/playbooks/verify-sandbox.yml"] {
-    for problem in execute(root, process.request("ansible-playbook", ["--syntax-check", playbook]), "syntax " + playbook) {
-        failures.append(problem)
-    }
-}
-# The plan is proven, not grepped: the fixtures run the role's own tasks and the
-# two answers that must be refused are refused.
-for problem in execute_last(root, process.request("ansible-playbook", ["-i", "localhost,", "-c", "local", "tests/playbooks/subid.yml"]), "subid plan proof") {
-    failures.append(problem)
-}
-# The engine's defaults are rendered from the role's own defaults file; a deleted
-# line in a template fails here, and nothing else reads those templates.
-for problem in execute_last(root, process.request("ansible-playbook", ["-i", "localhost,", "-c", "local", "tests/playbooks/podman.yml"]), "engine defaults proof") {
-    failures.append(problem)
-}
-# The Quadlet decisions are proven the same way: no root, no Podman, only the
-# role's own tasks and the files it writes.
-for problem in execute_last(root, process.request("ansible-playbook", ["-i", "localhost,", "-c", "local", "tests/playbooks/quadlet.yml"]), "quadlet decision proof") {
-    failures.append(problem)
-}
-for problem in execute_last(root, process.request("ansible-playbook", ["-i", "localhost,", "-c", "local", "tests/playbooks/account.yml"]), "account decision proof") {
-    failures.append(problem)
-}
-for problem in check_archive(root) {
-    failures.append(problem)
-}
-
-if failures.length() == 0 {
+let success = verdict.all_passed(results) and log_problem == ""
+if success {
     io.write_standard_output_line(verdict.line(true))
-    process.exit_with_code(verdict.code(true))
+} else {
+    let mutable first = verdict.first_failure(results)
+    if first == "" {
+        first = log_problem
+    }
+    if first == "" {
+        first = "unknown"
+    }
+    io.write_standard_output_line(verdict.failure_line(first, log.to_string()))
 }
-io.write_standard_output_line(verdict.line(false))
-process.exit_with_code(verdict.code(false))
+process.exit_with_code(verdict.code(success))

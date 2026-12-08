@@ -1,0 +1,66 @@
+#!/usr/bin/scripts run
+
+import "report" as support
+
+public function check(root: path) -> list<string> {
+    let files = support.tracked_files(root)
+    let mutable roles: list<string> = []
+    for file in files {
+        if file.starts_with("roles/") {
+            let parts = file.split("/")
+            if parts.length() >= 3 {
+                let name = parts.get_at_index(1).value_or("")
+                if name != "" and not roles.contains(name) {
+                    roles.append(name)
+                }
+            }
+        }
+    }
+    let readme = support.read_text(root, "roles/README.md")
+    let mutable catalog: list<string> = []
+    for line in readme.lines() {
+        let captures = line.trim_whitespace().capture_groups(r"^\| `([a-z0-9_]+)` \|").value_or([])
+        if captures.length() > 1 {
+            let name = captures.get_at_index(1).value_or("")
+            if name != "" and not catalog.contains(name) {
+                catalog.append(name)
+            }
+        }
+    }
+    let mutable result: list<string> = []
+    for problem in support.note(roles.length() > 0, "role count", "no role found under roles/") {
+        result.append(problem)
+    }
+    for name in roles {
+        let specs = files.contains("roles/" + name + "/meta/argument_specs.yml")
+        let defaults = files.contains("roles/" + name + "/defaults/main.yml")
+        let tasks = files.contains("roles/" + name + "/tasks/main.yml")
+        for problem in support.note(specs, "role argument specs", "{name} has no meta/argument_specs.yml") {
+            result.append(problem)
+        }
+        for problem in support.note(defaults, "role defaults", "{name} has no defaults/main.yml") {
+            result.append(problem)
+        }
+        for problem in support.note(tasks, "role tasks", "{name} has no tasks/main.yml") {
+            result.append(problem)
+        }
+        for problem in support.note(readme.contains("| `" + name + "` |"), "role catalog", "roles/README.md does not list {name}") {
+            result.append(problem)
+        }
+    }
+    for name in catalog {
+        for problem in support.note(roles.contains(name), "role catalog entry", "roles/README.md lists {name}, but no role {name} is in the index") {
+            result.append(problem)
+        }
+    }
+    for problem in support.execute_last(root, process.request("ansible-playbook", ["-i", "localhost,", "-c", "local", "tests/playbooks/account.yml"]), "account decision proof") {
+        result.append(problem)
+    }
+    for problem in support.execute_last(root, process.request("ansible-playbook", ["-i", "localhost,", "-c", "local", "tests/playbooks/podman.yml"]), "engine defaults proof") {
+        result.append(problem)
+    }
+    for problem in support.execute_last(root, process.request("ansible-playbook", ["-i", "localhost,", "-c", "local", "tests/playbooks/quadlet.yml"]), "quadlet decision proof") {
+        result.append(problem)
+    }
+    return result
+}
