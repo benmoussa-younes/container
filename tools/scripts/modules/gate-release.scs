@@ -1,0 +1,183 @@
+#!/usr/bin/scripts run
+
+import "report" as support
+
+function first_version_after(text: string, marker: string) -> string {
+    for line in text.lines() {
+        if line.trim_whitespace().starts_with(marker) {
+            let captures = line.capture_groups(r"([0-9]+\.[0-9]+\.[0-9]+)").value_or([])
+            if captures.length() > 0 {
+                return captures.get_at_index(0).value_or("")
+            }
+        }
+    }
+    return ""
+}
+
+function version_parts(text: string) -> list<integer> {
+    let mutable parts: list<integer> = []
+    for piece in text.split(".") {
+        if piece.length() == 0 {
+            return []
+        }
+        match piece.parse_integer() {
+            ok(value) => {
+                parts.append(value)
+            }
+            error(_failure) => {
+                return []
+            }
+        }
+    }
+    return parts
+}
+
+function compare_versions(left: string, right: string) -> integer {
+    let left_parts = version_parts(left)
+    let right_parts = version_parts(right)
+    let mutable index = 0
+    while index < 3 {
+        let left_value = left_parts.get_at_index(index).value_or(0)
+        let right_value = right_parts.get_at_index(index).value_or(0)
+        if left_value < right_value {
+            return -1
+        }
+        if left_value > right_value {
+            return 1
+        }
+        index = index + 1
+    }
+    return 0
+}
+
+function satisfies_range(version: string, declared_range: string) -> boolean {
+    for constraint in declared_range.split(",") {
+        let text = constraint.trim_whitespace()
+        if text.length() > 0 {
+            let mutable comparison_operator = "=="
+            let mutable target = text
+            if text.starts_with(">=") {
+                comparison_operator = ">="
+                target = text.replace(">=", "")
+            } else if text.starts_with("<=") {
+                comparison_operator = "<="
+                target = text.replace("<=", "")
+            } else if text.starts_with("==") {
+                comparison_operator = "=="
+                target = text.replace("==", "")
+            } else if text.starts_with(">") {
+                comparison_operator = ">"
+                target = text.replace(">", "")
+            } else if text.starts_with("<") {
+                comparison_operator = "<"
+                target = text.replace("<", "")
+            }
+            let comparison = compare_versions(version, target)
+            if comparison_operator == ">=" and comparison < 0 {
+                return false
+            }
+            if comparison_operator == "<=" and comparison > 0 {
+                return false
+            }
+            if comparison_operator == ">" and comparison <= 0 {
+                return false
+            }
+            if comparison_operator == "<" and comparison >= 0 {
+                return false
+            }
+            if comparison_operator == "==" and comparison != 0 {
+                return false
+            }
+        }
+    }
+    return true
+}
+
+function check_version(root: path) -> list<string> {
+    let version = support.read_text(root, "VERSION").trim_whitespace()
+    let mutable result: list<string> = []
+    for problem in support.note(version.matches(r"^[0-9]+\.[0-9]+\.[0-9]+$").value_or(false), "VERSION is semver", version) {
+        result.append(problem)
+    }
+    let galaxy = first_version_after(support.read_text(root, "galaxy.yml"), "version:")
+    for problem in support.note(galaxy == version, "galaxy.yml version", "galaxy={galaxy} VERSION={version}") {
+        result.append(problem)
+    }
+    let changelog = support.read_text(root, "CHANGELOG.md")
+    for problem in support.note(changelog.contains("## [" + version + "]"), "CHANGELOG entry", "no `## [{version}]` heading") {
+        result.append(problem)
+    }
+    return result
+}
+
+# A version is written in four places a reader trusts: `VERSION`,
+# `galaxy.yml`, the README badge and a release link, and the supported-version
+# table of SECURITY.md. A change that bumps one and not the others ships a lie.
+function check_documented_versions(root: path) -> list<string> {
+    let version = support.read_text(root, "VERSION").trim_whitespace()
+    let components = version.split(".")
+    let minor = "{components.get_at_index(0).value_or("0")}.{components.get_at_index(1).value_or("0")}"
+    let readme = support.read_text(root, "README.md")
+    let security = support.read_text(root, "SECURITY.md")
+    let mutable result: list<string> = []
+    for problem in support.note(readme.contains("release-{version}-"), "README badge version", "README.md badge does not name `{version}`") {
+        result.append(problem)
+    }
+    for problem in support.note(readme.contains("releases/tag/v{version}"), "README release link", "README.md does not link `v{version}`") {
+        result.append(problem)
+    }
+    for problem in support.note(security.contains("| {minor}.x | yes |"), "SECURITY supported version", "SECURITY.md does not list `{minor}.x` as supported") {
+        result.append(problem)
+    }
+    for problem in support.note(support.read_text(root, "AGENTS.md").contains("version `{version}`"), "AGENTS collection version", "AGENTS.md does not name the collection version `{version}`") {
+        result.append(problem)
+    }
+    return result
+}
+
+# The controller that runs the play is part of the support contract:
+# `meta/runtime.yml` declares the accepted range, and the linter rule
+# `meta-runtime[unsupported-version]` is disabled. The gate names the running
+# core when it falls outside that range instead of trusting a bare PATH.
+function check_ansible_core_range(root: path) -> list<string> {
+    let runtime = support.read_text(root, "meta/runtime.yml")
+    let declared_line = runtime.capture_groups(r"requires_ansible:\s*(.+)").value_or([]).get_at_index(1).value_or("")
+    let declared_range = declared_line.trim_whitespace().replace("\"", "")
+    let mutable result: list<string> = []
+    for problem in support.note(declared_range.length() > 0, "ansible-core range declared", "meta/runtime.yml does not declare a quoted `requires_ansible`") {
+        result.append(problem)
+    }
+    if declared_range.length() == 0 {
+        return result
+    }
+    let mutable core = ""
+    match process.run(process.request("ansible", ["--version"]).with_working_directory(root)) {
+        ok(completed) => {
+            if completed.exit_code == 0 {
+                core = completed.standard_output.capture_groups(r"ansible \[core ([0-9]+\.[0-9]+\.[0-9]+)\]").value_or([]).get_at_index(1).value_or("")
+            }
+        }
+        error(_failure) => {}
+    }
+    for problem in support.note(core.length() > 0, "ansible-core version readable", "`ansible --version` does not name a core version") {
+        result.append(problem)
+    }
+    if core.length() == 0 {
+        return result
+    }
+    for problem in support.note(satisfies_range(core, declared_range), "ansible-core in range", "core {core} not in {declared_range}") {
+        result.append(problem)
+    }
+    return result
+}
+
+public function check(root: path) -> list<string> {
+    let mutable result: list<string> = check_version(root)
+    for problem in check_documented_versions(root) {
+        result.append(problem)
+    }
+    for problem in check_ansible_core_range(root) {
+        result.append(problem)
+    }
+    return result
+}

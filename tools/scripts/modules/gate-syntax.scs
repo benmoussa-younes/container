@@ -1,0 +1,23 @@
+#!/usr/bin/scripts run
+
+import "report" as support
+
+public function check(root: path) -> list<string> {
+    let files = support.tracked_files(root)
+    let mutable result: list<string> = []
+    for file in files {
+        if (file.starts_with("playbooks/") or file.starts_with("tests/playbooks/")) and file.ends_with(".yml") {
+            for problem in support.execute(root, process.request("ansible-playbook", ["--syntax-check", file]), "syntax " + file) {
+                result.append(problem)
+            }
+        }
+    }
+    for file in files {
+        if file.ends_with("hosts.yml") and (file.starts_with("inventories/") or file.starts_with("tests/inventories/")) {
+            for problem in support.execute(root, process.request("ansible-inventory", ["-i", file, "--list"]), "syntax " + file) {
+                result.append(problem)
+            }
+        }
+    }
+    return result
+}

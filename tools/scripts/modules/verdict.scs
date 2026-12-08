@@ -1,16 +1,14 @@
 #!/usr/bin/scripts run
-# verdict.scs — the one verdict format this gate imports.
-#
-#   import "../modules/verdict.scs" as verdict
-#
-# `defect` builds the line of one finding, so the gate reports every check
-# before it verdicts.
 
 public function line(success: boolean) -> string {
     if success {
         return "VERDICT: PASS"
     }
     return "VERDICT: FAIL"
+}
+
+public function failure_line(first: string, log: string) -> string {
+    return "VERDICT: FAIL " + one_line(first) + " (log: " + one_line(log) + ")"
 }
 
 public function code(success: boolean) -> integer {
@@ -20,6 +18,39 @@ public function code(success: boolean) -> integer {
     return 1
 }
 
+public function one_line(text: string) -> string {
+    return text.replace("\r", " ").replace("\n", " ").replace("\t", " ").trim_whitespace()
+}
+
+public function finding(passed: boolean, name: string, detail: string) -> list<string> {
+    if passed {
+        return ["PASS " + name]
+    }
+    let flattened = one_line(detail)
+    if flattened == "" {
+        return ["FAIL " + name]
+    }
+    return ["FAIL " + name + ": " + flattened]
+}
+
 public function defect(name: string, control: string, detail: string) -> string {
     return "DEFECT {name}: {control} {detail}"
+}
+
+public function all_passed(lines: list<string>) -> boolean {
+    for found in lines {
+        if found.starts_with("FAIL ") {
+            return false
+        }
+    }
+    return true
+}
+
+public function first_failure(lines: list<string>) -> string {
+    for found in lines {
+        if found.starts_with("FAIL ") {
+            return found.replace_first("FAIL ", "")
+        }
+    }
+    return ""
 }

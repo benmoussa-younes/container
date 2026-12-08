@@ -1,6 +1,17 @@
 #!/usr/bin/scripts run
-# repo.scs — where the repository root is, from a script under tools/scripts.
 
 public function root_path_from(script: path) -> path {
     return script.parent().parent().parent().parent()
+}
+
+public function log_path(root: path, override: string) -> path {
+    if override.trim_whitespace() != "" {
+        return override.to_path()
+    }
+    let requested = environment.get_variable("TMPDIR").value_or("")
+    let mutable base = requested
+    if base.trim_whitespace() == "" {
+        base = "/tmp"
+    }
+    return base.to_path() / "opencode" / root.base_name() / "logs" / "gate.log"
 }
