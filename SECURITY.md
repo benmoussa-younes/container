@@ -22,7 +22,7 @@ warranty, as stated in [`LICENSE`](LICENSE) and `LICENSES/`.
 Do not open a public issue. Report it privately through GitHub's private
 vulnerability reporting (Security -> Report a vulnerability) or by email to:
 
-**younes.benmoussa@pm.me**
+**younes.benmoussa@bit-crafts.com**
 
 There is no published encryption key for the security contact: use the private
 GitHub report when the material must stay encrypted in transit.

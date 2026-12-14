@@ -4,7 +4,7 @@ name: container
 version: "0.3.3"
 readme: README.md
 authors:
-  - Younes BENMOUSSA <younes.benmoussa@pm.me>
+  - Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>
 description: >-
   Generic rootless Podman engine, Quadlet declarations and a minimal Debian base
   image. No port, volume, network or secret is part of the product; a site
