@@ -1,6 +1,6 @@
 #!/usr/bin/scripts run
 
-import "report" as support
+import "./report.scs" as support
 
 function merged_files(root: path) -> list<string> {
     let mutable files = support.tracked_files(root)
@@ -86,7 +86,7 @@ public function check_required(root: path) -> list<string> {
         "tests/playbooks/account.yml",
         "tests/inventories/sandbox/hosts.yml",
         "tools/scripts/binaries/gate.scs",
-        "tools/scripts/binaries/verify-sandbox.scs",
+        "tools/scripts/binaries/verify-sandbox.sh",
         ".github/workflows/ci.yml",
         ".github/workflows/release.yml"
     ]
@@ -99,9 +99,42 @@ public function check_required(root: path) -> list<string> {
     return support.note(missing.length() == 0, "required files", missing.join(", "))
 }
 
+function check_sanity_ignores(root: path) -> list<string> {
+    let mutable scripts: list<string> = []
+    let mutable ignores: list<string> = []
+    for file in support.tracked_files(root) {
+        if file.starts_with("tools/") and file.ends_with(".scs") {
+            scripts.append(file)
+        }
+        if file.starts_with("tests/sanity/ignore-") and file.ends_with(".txt") {
+            ignores.append(file)
+        }
+    }
+    let mutable result: list<string> = []
+    for ignore in ignores {
+        let text = support.read_text(root, ignore)
+        let mutable missing: list<string> = []
+        for script in scripts {
+            if not text.contains(script + " shebang") {
+                missing.append(script)
+            }
+        }
+        for problem in support.note(missing.length() == 0, "sanity ignore {ignore}", missing.join(", ")) {
+            result.append(problem)
+        }
+    }
+    for problem in support.note(ignores.length() > 0, "sanity ignore files present", "no tests/sanity/ignore-*.txt is tracked") {
+        result.append(problem)
+    }
+    return result
+}
+
 public function check(root: path) -> list<string> {
     let mutable result: list<string> = check_paths(root)
     for problem in check_required(root) {
+        result.append(problem)
+    }
+    for problem in check_sanity_ignores(root) {
         result.append(problem)
     }
     return result

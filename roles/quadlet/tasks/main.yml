@@ -1,5 +1,4 @@
 ---
-# The site's Quadlet units. Nothing is pulled, created or started here.
 - name: The Quadlet declarations are configured
   when: quadlet_enabled | bool
   block:
@@ -70,8 +69,6 @@
              | selectattr('value.1', 'equalto', quadlet_gid)
              | map(attribute='key') | list | first }}
 
-    # A declaration is validated before anything is written: a typo must fail
-    # the run, not leave a unit the generator silently ignores.
     - name: Every declaration is complete
       ansible.builtin.assert:
         that:
@@ -156,10 +153,6 @@
       loop_control:
         label: "{{ item.0.name }}.{{ item.0.type }}.d/{{ item.1.name | default('?') if item.1 is mapping else '?' }}"
 
-    # Quadlet applies `[Install]` at generation and starts nothing at boot
-    # without it, so a container unit that never says how it starts is a unit
-    # that never comes back after a reboot. `boot: false` is the explicit
-    # opt-out for a unit another one starts.
     - name: Every container or kube unit can start at boot, or says it must not
       ansible.builtin.assert:
         that:
@@ -379,10 +372,6 @@
       loop_control:
         label: "{{ item.name }}"
       vars:
-        # A unit's own drop-in is merged into the generated unit, so an
-        # `Image=` or a `PublishPort=` there must meet the same rule as the
-        # declaration: writing it beside the unit would otherwise bypass the
-        # digest and the port floor.
         quadlet_declared_images: >-
           {{ ((item.content | default('')) ~ '\n'
               ~ (item.dropins | default([]) | map(attribute='content') | join('\n')))
@@ -447,11 +436,6 @@
       when: (item.state | default('present')) == 'present'
       notify: Reload the user manager
 
-    # The default bounds are a site budget, not a hardening key: they are
-    # written per unit, and only while the unit declares no such key, because a
-    # Quadlet drop-in overrides the unit file.
-    # Both keys are always compiled, with an empty value meaning "no default":
-    # that is what lets an emptied default remove the drop-in it wrote before.
     - name: The default bounds are compiled once
       ansible.builtin.set_fact:
         quadlet_default_bounds:
@@ -509,9 +493,6 @@
              or item.1.value | length == 0)
       notify: Reload the user manager
 
-    # The role writes the drop-in list into a file Quadlet ignores (only `.conf`
-    # files are read), so the next run knows what it wrote and can remove what
-    # the site stopped declaring instead of leaving it active.
     - name: The drop-in state file of every declared unit is read
       ansible.builtin.slurp:
         src: "{{ quadlet_directory }}/{{ item.name }}.{{ item.type }}.d/.ansible-managed.json"
@@ -616,8 +597,6 @@
       when: (item.state | default('present')) == 'absent'
       notify: Reload the user manager
 
-    # The product owns two files beside a unit; withdrawing the unit must not
-    # leave them active as an orphan drop-in.
     - name: The product's per-unit drop-ins go with the unit they bound
       ansible.builtin.file:
         path: "{{ quadlet_directory }}/{{ item.0.name }}.{{ item.0.type }}.d/{{ item.1 }}"
@@ -630,8 +609,6 @@
         - (item.0.type | default('')) == 'container'
       notify: Reload the user manager
 
-    # The generated units exist only after a reload, and the handler runs at the
-    # end of the play: flush it before the read-back, not after.
     - name: The user manager is reloaded before the read-back
       ansible.builtin.meta: flush_handlers
 

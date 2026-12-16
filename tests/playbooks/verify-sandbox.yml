@@ -1,6 +1,4 @@
 ---
-# Reads the sandbox converge back. Every assertion here is independent of the
-# role: it asks the machine, not the play's own facts.
 - name: The sandbox converge is read back
   hosts: sandbox
   become: true
@@ -184,9 +182,6 @@
       changed_when: false
       failed_when: false
 
-    # Quadlet merges a unit's `dropins` into the generated unit and does not
-    # name the input file there, so the read-back asserts the drop-in's effect:
-    # `Copy=true` comes from `sandbox-state.volume.d/50-copy.conf`.
     - name: The generated unit carries the declared drop-in
       ansible.builtin.assert:
         that:
@@ -219,8 +214,6 @@
       register: podman_sandbox_maps
       changed_when: false
 
-    # `/proc/self/uid_map` pads its three columns, so a line is normalised before
-    # it is matched.
     - name: The engine maps a subordinate block, not the account alone
       ansible.builtin.assert:
         that:
@@ -231,8 +224,6 @@
       loop_control:
         label: "{{ item.item }}"
 
-    # `getent subuid` does not exist on Debian: glibc has no subid database, and
-    # shadow-utils ships `getsubids` instead (measured on Debian 13: glibc has no subid database).
     - name: The account's declared ranges are read
       ansible.builtin.command:  # noqa: command-instead-of-module
         cmd: "getsubids {{ item.flag }} {{ account_name }}"
@@ -245,9 +236,6 @@
       changed_when: false
       failed_when: false
 
-    # `uid_map` and `gid_map` write `container host size`; `getsubids` writes
-    # `start count`. The subordinate line (`1 …`) and the declared range must
-    # agree, or the engine runs on another block than the plan's, on either map.
     - name: The account holds the ranges the engine maps
       ansible.builtin.assert:
         that:

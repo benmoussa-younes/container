@@ -1,11 +1,4 @@
 ---
-# Proves the `quadlet` role's decisions without root.
-#
-# The role writes into a directory the owning account owns, so the play runs as
-# the current account with `quadlet_verify: false` (no user manager) and
-# `quadlet_reload: false` (no `systemctl --user daemon-reload`). Every case that
-# must be refused catches the failure and reads the message that carried it: a
-# `fail` inside the block would be caught by the same `rescue` and prove nothing.
 - name: Declared keys are matched whatever the spacing around the equal sign
   hosts: localhost
   connection: local
@@ -50,8 +43,6 @@
           ansible.builtin.fail:
             msg: "VACUOUS: a forbidden key written as `Network = host` was accepted"
       rescue:
-        # A looped `assert` reports "One or more items failed" and carries the
-        # real reason in each item's `msg`, so both shapes are read.
         - name: The refusal is read
           ansible.builtin.set_fact:
             quadlet_refusal: >-
@@ -94,8 +85,6 @@
           ansible.builtin.fail:
             msg: "VACUOUS: a container unit without `[Install]` was accepted"
       rescue:
-        # A looped `assert` reports "One or more items failed" and carries the
-        # real reason in each item's `msg`, so both shapes are read.
         - name: The refusal is read
           ansible.builtin.set_fact:
             quadlet_refusal: >-
@@ -182,8 +171,6 @@
           ansible.builtin.fail:
             msg: "VACUOUS: two declarations wrote the same file"
       rescue:
-        # A looped `assert` reports "One or more items failed" and carries the
-        # real reason in each item's `msg`, so both shapes are read.
         - name: The refusal is read
           ansible.builtin.set_fact:
             quadlet_refusal: >-
@@ -380,8 +367,6 @@
           - "'quadlet_reload' in quadlet_refusal"
         fail_msg: "{{ quadlet_refusal | default('the include did not fail') }}"
 
-# The podman role's own coherence rule, proven without root: the read-back is
-# decided before any package, account or file is touched.
 - name: A read-back without the account's user manager is refused
   hosts: localhost
   connection: local

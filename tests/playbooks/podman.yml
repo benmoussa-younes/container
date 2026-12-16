@@ -1,9 +1,4 @@
 ---
-# Proves the engine defaults the `podman` role writes, without root and without
-# Podman: the three templates are rendered with the role's own defaults, loaded
-# from `defaults/main.yml`, and the values a product decides are asserted one by
-# one. A deleted line in a template fails here; the gate would otherwise stay
-# green, because nothing else reads them.
 - name: The engine defaults are the product's
   hosts: localhost
   connection: local
@@ -16,12 +11,6 @@
       ansible.builtin.include_vars:
         file: "{{ playbook_dir }}/../../roles/podman/defaults/main.yml"
 
-    # `include_vars` sets every role default as a host fact, and a fact outranks
-    # a play variable: the remove-if-undeclared plays below would otherwise
-    # unlink the host's real `/etc/sysctl.d/62-podman-userns.conf`, which a
-    # converged host owns as root (measured on the laptop after the 2026-12-01
-    # converge: `Unlinking failed`, Permission denied). The proof keeps the
-    # drop-in inside its own directory.
     - name: The user namespace drop-in stays inside the proof directory
       ansible.builtin.set_fact:
         podman_userns_sysctl: "{{ podman_proof }}/62-podman-userns.conf"
@@ -70,10 +59,6 @@
       vars:
         podman_rendered_engine: "{{ podman_proof_files.results[0].content | b64decode }}"
 
-    # `pull_policy` is an engine key; in `[containers]` Podman 5.4.2 accepts
-    # and ignores it (measured: a create with the key in `[containers]` still
-    # pulls, with it in `[engine]` it fails "image not known"). The key is
-    # asserted inside the engine block, not merely in the file.
     - name: The engine keys sit in the engine table
       ansible.builtin.assert:
         that:
@@ -99,8 +84,6 @@
           - podman_rendered_registries is search('(?m)^unqualified-search-registries = \["docker.io"\]$')
           - podman_rendered_registries is search('(?m)^short-name-mode = "enforcing"$')
         fail_msg: "{{ podman_rendered_registries }}"
-      # `include_vars` outranks task vars, so the rendered text is never named
-      # after a role variable: `podman_registries` would still be the list.
       vars:
         podman_rendered_registries: "{{ podman_proof_files.results[1].content | b64decode }}"
 
@@ -150,9 +133,6 @@
       vars:
         podman_rendered_policy: "{{ podman_proof_files.results[2].content | b64decode | from_json }}"
 
-    # `include_vars` outranks task vars, and a `set_fact` outranks
-    # `include_vars`: the defaults are loaded a second time under the value this
-    # case needs.
     - name: A second search registry is declared
       ansible.builtin.set_fact:
         podman_registries:
@@ -194,9 +174,6 @@
   roles:
     - role: podman
 
-# The proof fails when the role accepts the block: the `fail` it reaches then
-# carries a message that does not contain the argument spec's refusal text, so
-# the `rescue` assert goes red.
 - name: A registry block without a location is refused
   hosts: localhost
   connection: local
@@ -205,8 +182,6 @@
     container_host_edition: server
     podman_enabled: false
   tasks:
-    # The first play leaves `podman_registry_blocks` as a fact for this host,
-    # and `set_fact` outranks a play variable: the invalid value is set here.
     - name: The block without a location is declared
       ansible.builtin.set_fact:
         podman_registry_blocks:

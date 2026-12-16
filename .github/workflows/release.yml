@@ -44,17 +44,17 @@ jobs:
       - name: Install the Scripts interpreter
         run: |
           curl -fsSL -o /tmp/scripts.tar.gz \
-            https://github.com/benmoussa-younes/scripts/releases/download/v0.3.0/scripts_0.3.0_linux-x64.tar.gz
-          echo "ceb83ff59e226644d0b12dbebbfe751145e36118175e055c5e1eead9adb0c7a8  /tmp/scripts.tar.gz" | sha256sum -c -
+            https://github.com/benmoussa-younes/scripts/releases/download/v0.7.1/scripts_0.7.1_linux-x64.tar.gz
+          echo "399c98121ddfb27e61e4886ced0f41a6a3f91ead71b2ee13d6ccecc1e88eb325  /tmp/scripts.tar.gz" | sha256sum -c -
           tar -xzf /tmp/scripts.tar.gz -C /tmp
-          sudo install /tmp/scripts-0.3.0/scripts /usr/local/bin/scripts
-          scripts --version
+          sudo install /tmp/scripts-0.7.1/scripts /usr/local/bin/scripts
+          test "$(scripts --version)" = "scripts 0.7.1"
 
       - name: Install Ansible and the linters
         run: |
           pipx install "ansible-core==2.21.*"
-          pipx install "ansible-lint==26.11.0"
-          pipx install "yamllint==1.37.1"
+          pipx install "ansible-lint==26.11.1"
+          pipx install "yamllint==1.38.0"
           pipx install "reuse==6.3.0"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
@@ -85,17 +85,50 @@ jobs:
       - name: Ansible lint on the whole repository
         run: ansible-lint
 
+      - name: Check the playbook syntax
+        run: |
+          for playbook in playbooks/*.yml tests/playbooks/*.yml; do
+            ansible-playbook -i localhost, -c local --syntax-check "$playbook"
+          done
+          for inventory in inventories/example/hosts.yml tests/inventories/sandbox/hosts.yml; do
+            ansible-inventory -i "$inventory" --list >/dev/null
+          done
+
+      - name: Lint the YAML and the licence map
+        run: |
+          yamllint -c .yamllint roles playbooks inventories tests
+          reuse lint
+
+      - name: Run the role proof plays
+        run: |
+          for playbook in \
+            tests/playbooks/account.yml \
+            tests/playbooks/podman.yml \
+            tests/playbooks/quadlet.yml \
+            tests/playbooks/subid.yml; do
+            ansible-playbook -i localhost, -c local "$playbook"
+          done
+
       - name: Check the repository scripts
         run: |
           for script in tools/scripts/binaries/*.scs; do
             scripts check --deny-warnings "$script"
+            scripts format --check "$script"
           done
           for module in tools/scripts/modules/*.scs; do
             scripts check --module --deny-warnings "$module"
+            scripts format --check "$module"
           done
 
+      - name: Build the collection
+        run: |
+          mkdir -p dist
+          ansible-galaxy collection build --output-path dist
+          tarball="dist/benmoussa-container-$(cat VERSION).tar.gz"
+          tar -tzf "$tarball" >/dev/null
+
       - name: Gate
-        run: scripts run --no-warnings tools/scripts/binaries/gate.scs
+        run: scripts run --no-warnings tools/scripts/binaries/gate.scs self --log "$RUNNER_TEMP/gate.log"
 
       - name: Verify tag matches VERSION
         run: test "$(cat VERSION)" = "${TAG#v}"

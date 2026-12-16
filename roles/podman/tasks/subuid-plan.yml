@@ -1,16 +1,4 @@
 ---
-# What `/etc/subuid` and `/etc/subgid` must say for one account.
-#
-# A rootless engine maps the container's UIDs onto the host UIDs this account
-# holds in those two files. Podman's rootless tutorial is explicit: the ranges of
-# two accounts must not overlap, or one account can use another's namespace and
-# corrupt it. A range the account cannot use is also a machine that never starts
-# a container.
-#
-# This file reads and decides, and writes nothing: `files/subid-plan.awk` turns
-# the two files into one answer, and an answer that needs a rewrite is refused
-# unless the repair is declared. `subuid.yml` applies the answer. Keeping the two
-# apart is what lets a fixture prove the decision without root.
 - name: The identifier sources are read
   ansible.builtin.slurp:
     src: "{{ podman_subid_nsswitch_file }}"
@@ -18,14 +6,6 @@
   check_mode: false
   failed_when: false
 
-# shadow-utils 4.9 lets `/etc/nsswitch.conf` delegate subordinate IDs to an NSS
-# provider (`subid: sss`), and then `/etc/subuid` is not the source of truth
-# (podman's rootless tutorial names the plugin). The plan reads the files, so a
-# host that delegates them is refused. The account files are read the same way,
-# so their providers are checked too: a UID that only an identity server knows
-# could fall inside the block and no local file would show it. `systemd` stays
-# allowed because `nss-systemd` only fills the dynamic range (61184-65519),
-# which no subordinate block can contain.
 - name: The identifier sources are the files the plan reads
   ansible.builtin.assert:
     that:
@@ -57,10 +37,6 @@
       {%- endfor -%}
       {{ out }}
 
-# The program is this role's file, so it exists on the controller and nowhere
-# else: the task runs on the target, and a site reaches its hosts over SSH. The
-# module carries the source to the target on stdin, which `-f -` reads there;
-# the four files stay operands, so the plan still reads the target's own state.
 - name: The subordinate ID plan is computed
   ansible.builtin.command:  # noqa: command-instead-of-module
     argv:
@@ -91,11 +67,6 @@
   check_mode: false
   failed_when: false
 
-# `awk` exits 2 when a file is missing, and the planner writes one status line
-# before anything else; both are read here so a broken plan never reaches
-# `set_fact` as an empty string. The message carries the command's status,
-# output and error: a plan that cannot run otherwise fails as an empty answer
-# with nothing to read.
 - name: The plan carries one known answer
   ansible.builtin.assert:
     that:
@@ -143,8 +114,6 @@
 
 - name: The range the run would declare is computed
   ansible.builtin.set_fact:
-    # A range is written `start-end`, and the plan counts it: the last UID is
-    # `start + count - 1`, not `count`.
     podman_subid_range: >-
       {%- set chosen = (podman_subid_plan[0].split(' ')
                         if podman_subid_action != 'none'
@@ -152,9 +121,6 @@
       {{ chosen[1] }}-{{ (chosen[1] | int) + (chosen[2] | int) - 1 }}
   when: podman_subid_action == 'none' or podman_subid_plan | length > 0
 
-# The answer names the state, so a site reads a repair instruction rather than a
-# status code. The role never rewrites another account's ranges on a host it
-# does not own; `podman_subuid_repair` is that decision, taken by the site.
 - name: An unusable answer is refused unless the repair is declared
   ansible.builtin.assert:
     that:

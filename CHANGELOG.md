@@ -5,7 +5,41 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.0] - 2026-12-16
+
+### Added
+
+- `TRADEMARK.md` and the `Names and marks` section of `NOTICE` carry the
+  BitCrafts and Verdant Signal brand terms; the contact address is
+  `younes.benmoussa@bit-crafts.com` across the licence metadata, security
+  policy and base image header.
+- `.github/CODEOWNERS` names the repository owners.
+- CI runs the collection build, the syntax checks, the role proof plays and
+  the linters, and pins Scripts 0.7.1 and `ansible-lint` 26.11.1, `yamllint`
+  1.38.0 and `reuse` 6.3.0.
+
+### Changed
+
+- The gate runs on Scripts 0.7.1: modules import their siblings relative to
+  themselves, the gate reads the collection archive built in `dist/`, the
+  licence texts and the role/subid wiring without starting shebang programs,
+  and `tests/sanity` ignores follow the moved scripts.
+- The linters (`ansible-lint`, `yamllint`, `reuse lint`), the syntax checks
+  and the proof plays run in CI; the collection build stays in the shell.
+- `verify-sandbox` is a shell script, so the sandbox proof still runs on
+  Scripts 0.7.1.
+- `roles` task files, defaults, playbooks, proof plays, the awk planner, the
+  gate scripts and the base Containerfile carry no explanatory comments; the
+  templates and generated content keep their rendered header and rationale.
+- The base image refreshes the Debian and security snapshots to
+  `2026-12-16T000000Z`, the reproducible build timestamp to
+  `2026-12-16T00:00:00Z`, `REFRESHED` to `2026-12-16`, and installs Scripts
+  0.7.1 verified against the release `SHA256SUMS`.
+
+### Fixed
+
+- `gate`: the `documented-versions` check validates the declared ansible-core
+  range without launching `ansible`, which Scripts 0.7.1 refuses.
 
 ## [0.3.3] - 2026-12-01
 
@@ -322,7 +356,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The configuration drop-ins are named `99-container-podman.conf`, so the
   collection does not collide with a site's own Podman configuration.
 
-[Unreleased]: https://github.com/benmoussa-younes/container/compare/v0.3.3...HEAD
+[0.4.0]: https://github.com/benmoussa-younes/container/releases/tag/v0.4.0
 [0.3.3]: https://github.com/benmoussa-younes/container/releases/tag/v0.3.3
 [0.3.2]: https://github.com/benmoussa-younes/container/releases/tag/v0.3.2
 [0.3.1]: https://github.com/benmoussa-younes/container/releases/tag/v0.3.1

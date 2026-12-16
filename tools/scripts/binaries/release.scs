@@ -1,16 +1,4 @@
 #!/usr/bin/scripts run
-# release.scs — build the release assets from a signed tag.
-#
-#   scripts run tools/scripts/binaries/release.scs
-#   scripts run tools/scripts/binaries/release.scs --sign
-#   RELEASE_GPG_KEY=<fingerprint> scripts run ... --sign
-#
-# The tag is a release-manager decision, not a side effect of this script:
-#
-#   git tag -s "v$(cat VERSION)" -m "Container $(cat VERSION)"
-#
-# The script refuses an unclean tree, a missing tag, an unsigned tag or a tag
-# that is not `v<VERSION>`. It writes only under `dist/`.
 
 import "../modules/repo.scs" as repo
 import "../modules/verdict.scs" as verdict
@@ -112,9 +100,8 @@ let name = "container"
 let collection_name = "{namespace}-{name}-{version}.tar.gz"
 let source_name = "{name}-{version}-src.tar.gz"
 
-let build = command(root, process.request("ansible-galaxy", ["collection", "build", "--output-path", dist.to_string()]))
-if build.exit_code != 0 {
-    stop("ansible-galaxy collection build: {build.standard_error.trim_whitespace()}")
+if not filesystem.path_exists(dist / collection_name) {
+    stop("dist/{collection_name} is missing; build it with `ansible-galaxy collection build --output-path dist`")
 }
 
 let archive = command(root, process.request("git", ["archive", "--format=tar.gz", "--prefix={name}-{version}/", "-o", (dist / source_name).to_string(), "HEAD"]))
@@ -122,11 +109,18 @@ if archive.exit_code != 0 {
     stop("git archive: {archive.standard_error.trim_whitespace()}")
 }
 
-let checksums = command_in(dist, process.request("sha256sum", [collection_name, source_name]))
-if checksums.exit_code != 0 {
-    stop("sha256sum: {checksums.standard_error.trim_whitespace()}")
+let mutable checksum_lines: list<string> = []
+for asset in [collection_name, source_name] {
+    match filesystem.sha256_file(dist / asset) {
+        ok(digest) => {
+            checksum_lines.append(digest + "  " + asset)
+        }
+        error(failure) => {
+            stop("cannot hash {asset}: {failure.kind}")
+        }
+    }
 }
-match filesystem.write_file_overwrite(checksums.standard_output, dist / "SHA256SUMS") {
+match filesystem.write_file_overwrite(checksum_lines.join("\n") + "\n", dist / "SHA256SUMS") {
     ok(_) => {}
     error(failure) => {
         stop("cannot write SHA256SUMS: {failure.kind}")

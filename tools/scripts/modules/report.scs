@@ -1,6 +1,6 @@
 #!/usr/bin/scripts run
 
-import "verdict" as verdict
+import "./verdict.scs" as verdict
 
 public function note(ok_value: boolean, name: string, detail: string) -> list<string> {
     return verdict.finding(ok_value, name, detail)
@@ -17,8 +17,6 @@ public function read_text(root: path, relative: string) -> string {
     }
 }
 
-# A defect carries the first ten lines that name it, never a whole log: the
-# runner's distilled-output rule applies to the gate's own report too.
 public function first_lines(text: string, limit: integer) -> string {
     let mutable kept: list<string> = []
     for line in text.lines() {
@@ -32,8 +30,6 @@ public function first_lines(text: string, limit: integer) -> string {
     return kept.join("\n")
 }
 
-# A playbook that fails names the reason at the end (`fatal:` and the recap); the
-# head of its output is only the play and task headers.
 public function tail_lines(text: string, limit: integer) -> string {
     let mutable all: list<string> = []
     for line in text.lines() {
@@ -109,12 +105,9 @@ public function is_credential_path(file: string) -> boolean {
 }
 
 public function sha256(root: path, relative: string) -> string {
-    match process.run(process.request("sha256sum", [relative]).with_working_directory(root)) {
-        ok(completed) => {
-            if completed.exit_code == 0 {
-                return completed.standard_output.split(" ").get_at_index(0).value_or("")
-            }
-            return ""
+    match filesystem.sha256_file(root / relative) {
+        ok(digest) => {
+            return digest
         }
         error(_failure) => {
             return ""

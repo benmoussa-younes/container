@@ -1,6 +1,6 @@
 # Container
 
-[![Release](https://img.shields.io/badge/release-0.3.3-blue)](https://github.com/benmoussa-younes/container/releases/tag/v0.3.3)
+[![Release](https://img.shields.io/badge/release-0.4.0-blue)](https://github.com/benmoussa-younes/container/releases/tag/v0.4.0)
 [![Licence](https://img.shields.io/badge/licence-AGPL--3.0--or--later-blue)](LICENSE)
 [![CI](https://github.com/benmoussa-younes/container/actions/workflows/ci.yml/badge.svg)](https://github.com/benmoussa-younes/container/actions/workflows/ci.yml)
 
@@ -119,24 +119,24 @@ collection.
 From the release tarball (the collection is published on GitHub, not Galaxy):
 
 ```sh
-ansible-galaxy collection install benmoussa-container-0.3.3.tar.gz
+ansible-galaxy collection install benmoussa-container-0.4.0.tar.gz
 ```
 
 Or, from the signed tag:
 
 ```sh
 ansible-galaxy collection install \
-  git+https://github.com/benmoussa-younes/container.git,v0.3.3
+  git+https://github.com/benmoussa-younes/container.git,v0.4.0
 ```
 
-The release also carries `container-0.3.3-src.tar.gz` (the source tree with the
+The release also carries `container-0.4.0-src.tar.gz` (the source tree with the
 example inventory and the repository tooling) and `SHA256SUMS`. Verify the
 checksums before installing:
 
 ```sh
 sha256sum -c SHA256SUMS
 gpg --verify SHA256SUMS.asc SHA256SUMS   # when the release carries the maintainer's signature
-gh attestation verify benmoussa-container-0.3.3.tar.gz --repo benmoussa-younes/container
+gh attestation verify benmoussa-container-0.4.0.tar.gz --repo benmoussa-younes/container
 ```
 
 ## Usage
@@ -237,7 +237,7 @@ drop-in; emptying a default removes it everywhere.
 `images/base/Containerfile` is the image the site's containers start from: the
 Debian minimal base pinned by digest and by the `snapshot.debian.org` archive of
 its own build date, TLS roots, `tzdata`, `curl` for healthchecks, `procps`, the
-Scripts interpreter (release 0.3.0, verified against the release's
+Scripts interpreter (release 0.7.1, verified against the release's
 `SHA256SUMS`), one non-root account (`app`, UID 1000), a locked root, no setuid
 bit and no package list. It writes nothing outside a tmpfs, which is what makes
 the read-only defaults of the Quadlet role usable.
@@ -254,10 +254,10 @@ that date together, at most 30 days apart.
 
 ```sh
 podman build \
-  --timestamp 1795392000 \
+  --timestamp 1797379200 \
   --build-arg VERSION="$(cat VERSION)" \
   --build-arg REVISION="$(git rev-parse HEAD)" \
-  --build-arg CREATED="2026-11-23T00:00:00Z" \
+  --build-arg CREATED="2026-12-16T00:00:00Z" \
   -t localhost/benmoussa/container:test images/base
 podman run --rm localhost/benmoussa/container:test sh -c 'id; cat /etc/os-release; head -1 /usr/share/build-manifest.sha256'
 ```
@@ -407,9 +407,10 @@ defaults are on. Empty it deliberately if a site needs one.
   vault and hand it to the container through the unit's own mechanism.
 - It waits up to 30 s for `/run/user/<uid>` after enabling linger; a slower host
   fails the run instead of waiting longer.
-- The gate's wiring checks are greps and `--syntax-check` runs, and it runs the
-  role fixtures; the applied paths (subordinate IDs, linger, socket, Quadlet
-  generation) are proven by the sandbox converge, not by the gate.
+- The gate's wiring checks are greps and static reads; the role proof plays and
+  the syntax checks run in CI, and the applied paths (subordinate IDs, linger,
+  socket, Quadlet generation) are proven by the sandbox converge, not by the
+  gate.
 - `--check` cannot report an identifier change (`usermod`, `loginctl`): only a
   real converge proves it, and a real converge is the only proof of idempotence.
 
@@ -419,7 +420,10 @@ defaults are on. Empty it deliberately if a site needs one.
 refuses an unsupported host edition; `0.3.1` adds the declared `[[registry]]`
 blocks; `0.3.2` carries the plan's program to the target; `0.3.3` records the
 cgroup delegation limit and keeps the proofs off the deployed host's files;
-`0.1.0` was the first release. Debian is the only supported base; a
+`0.4.0` runs the gate on Scripts 0.7.1, moves the linters and proof plays to
+CI, refreshes the base image to 2026-12-16 with Scripts 0.7.1, adopts the
+brand metadata and removes the explanatory code comments; `0.1.0` was the
+first release. Debian is the only supported base; a
 newer Debian release is added when the Server collection declares it. The
 product is maintained by one author; there is no support contract, service
 level or warranty, express or implied (see

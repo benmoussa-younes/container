@@ -1,75 +1,31 @@
 ---
-# The rootless Podman engine.
-#
-# This role installs and configures the engine, never a container: a service a
-# site runs is the site's, not the base machine's. The human account owns the
-# rootless engine; the rootful socket is not enabled.
 podman_enabled: false
-
-# The edition the host already carries. This collection owns no identity: it
-# installs on an edition, never chooses or writes one. The variable has no
-# entry here on purpose — a declared value is validated against the `choices`
-# of `meta/argument_specs.yml` (`server` or `workstation`), and an absent one
-# fails the role's first task with a message that says what to declare.
 
 podman_user: "{{ account_name | default('container') }}"
 
 podman_packages:
   - podman
-  - crun             # the runtime the engine settings name
+  - crun
   - slirp4netns
   - fuse-overlayfs
   - uidmap
   - passt
-  # `RunInit=true` is in the Quadlet default drop-in, and Podman's init binary is
-  # `catatonit`. Debian lists it as a *Recommends* of `podman`, so a host that
-  # installs no recommends starts no container at all.
   - catatonit
 
-# The registries an unqualified image name searches, and the only ones the
-# account may pull from: `policy.json` rejects every other transport.
 podman_registries:
   - docker.io
 podman_short_name_mode: enforcing
 
-# `[[registry]]` blocks for the account's `registries.conf`: a mirror, an
-# insecure endpoint or a blocked registry, which the search list cannot
-# express. Each entry takes `location` (required), `insecure`, `blocked` and
-# `mirrors` (the locations tried before the registry itself).
 podman_registry_blocks: []
 
-# Rootless Podman clones an unprivileged user namespace for every container, and
-# a hardened host disables them (`60-hardening.conf` in the Server collection).
-# This drop-in loads after that file and re-enables the setting on a host that
-# declares the engine; the role removes it when the engine is not declared.
 podman_userns_sysctl: /etc/sysctl.d/62-podman-userns.conf
 
-# The engine's configuration lives in the account's home: Podman reads
-# `$XDG_CONFIG_HOME/containers/containers.conf` (and its `.d/`) for one user
-# before the host-wide files, and for `registries.conf` and `policy.json` the
-# user file replaces the host-wide one (`man 5 containers.conf`,
-# `man 5 containers-registries.conf`, `man 5 containers-policy.json`, measured
-# on 5.4.2). The product configures one rootless account, so it writes there and
-# never into `/etc/containers`: root and every other user keep their own
-# engine. The account's `registries.conf` is complete: a mirror or an insecure
-# registry the host declares in `/etc` is not inherited, and the site declares
-# one in `podman_registry_blocks`.
-#
-# The account's home is read from its passwd record at role start (see the
-# tasks). The empty default keeps argument validation from templating a fact
-# that does not exist yet; `podman_config_dir` re-evaluates once it is set.
 podman_home: ""
 podman_config_dir: "{{ podman_home }}/.config/containers"
 podman_containers_file: "{{ podman_config_dir }}/containers.conf"
 podman_registries_file: "{{ podman_config_dir }}/registries.conf"
 podman_policy_file: "{{ podman_config_dir }}/policy.json"
 
-# The host-wide drop-in directories the retired edition roles wrote into, and
-# where this role wrote before it moved to the account's home. Two writers of
-# one configuration means the last one wins, and `99-podman.conf` sorts after
-# `99-container-podman.conf`, so the old file would win: the role removes all
-# four before it writes the account's files. The two directories are variables
-# so a fixture can relocate the removal.
 podman_legacy_registries_dir: /etc/containers/registries.conf.d
 podman_legacy_containers_dir: /etc/containers/containers.conf.d
 podman_stale_config_files:
@@ -82,10 +38,6 @@ podman_pids_limit: 512
 podman_log_size_max: 10485760
 podman_umask: "0077"
 podman_runtime: crun
-# A container's root file system is read-only unless it declares otherwise, the
-# seccomp profile is the distribution's, the user namespace is the caller's
-# (rootless Podman already runs in one), and a container that needs to write
-# mounts a volume or passes `--read-only=false` for the one run.
 podman_read_only: true
 podman_seccomp_profile: /usr/share/containers/seccomp.json
 podman_userns: host
@@ -93,47 +45,20 @@ podman_default_ulimits:
   - nofile=1024:4096
 podman_pull_policy: missing
 
-# The user socket and the user manager that keeps it alive without a login.
 podman_socket_enabled: true
 podman_auto_update: false
 podman_linger: true
 
-# The subordinate ID files, and the decision a broken state leads to.
-#
-# A rootless engine maps the container's UIDs onto these ranges, and podman's
-# rootless tutorial states the rule: the ranges of two accounts must not overlap,
-# or one account can use another's namespace and corrupt it. The role computes
-# the plan over both files (`files/subid-plan.awk`) and refuses a state it would
-# have to guess at: a range that overlaps another account, a range shorter than
-# `podman_subuid_count`, a range in one file only, or two ranges in one file.
-# `podman_subuid_repair: true` removes *this account's* unusable ranges and adds
-# the first free block at or after `podman_subuid_start`; it never touches
-# another account's line.
 podman_subuid_file: /etc/subuid
 podman_subgid_file: /etc/subgid
-# shadow-utils 4.9 can delegate subordinate IDs to an NSS provider
-# (`subid: sss`). The plan reads the files, so it refuses such a host instead of
-# reporting a range it cannot see.
 podman_subid_nsswitch_file: /etc/nsswitch.conf
-# The block must not contain an identifier a host account already holds: on a
-# host whose accounts start above 100000, a subordinate block would map that
-# account's own UID into every container. The plan reads both files and skips a
-# block that contains one.
 podman_subid_passwd_file: /etc/passwd
 podman_subid_group_file: /etc/group
 podman_subuid_repair: false
 
-# When the plan changes the ranges, the account's pause process still holds the
-# old mapping until `podman system migrate` runs as that account. Podman's
-# tutorial names that command, not a service restart, as the way to adopt a new
-# one.
 podman_system_migrate: true
 
-# The first subordinate ID block the plan may use, and the size it must have.
-# The plan walks `podman_subuid_start + k * podman_subuid_count` until a block is
-# free in both files, so two engines on one host never collide.
 podman_subuid_start: 100000
 podman_subuid_count: 65536
 
-# The verification runs `podman info` as the owning account.
 podman_verify: true

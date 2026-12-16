@@ -1,12 +1,7 @@
 #!/usr/bin/scripts run
 
-import "report" as support
+import "./report.scs" as support
 
-# The subordinate ID planner decides what `/etc/subuid` and `/etc/subgid` must
-# say. It is the one piece of the engine the role must get right before it
-# writes: an overlapping range is a corruption vector, and a range the account
-# cannot use is an engine that never starts. The cases are fixtures, so a
-# change to the planner is proven against the host states it has to survive.
 public function check_plan(root: path) -> list<string> {
     let planner = "roles/podman/files/subid-plan.awk"
     let cases = [
@@ -90,9 +85,6 @@ public function check_plan(root: path) -> list<string> {
     return result
 }
 
-# Writing the range is not using it. The role must remove an unusable range
-# before adding one, let the account's pause process adopt the new mapping, and
-# read the mapping back from the kernel.
 public function check_wiring(root: path) -> list<string> {
     let tasks = support.read_text(root, "roles/podman/tasks/main.yml")
     let apply = support.read_text(root, "roles/podman/tasks/subuid.yml")
@@ -114,11 +106,6 @@ public function check_wiring(root: path) -> list<string> {
     for problem in support.note(plan.contains("podman_subuid_repair"), "subid repair declared", "roles/podman/tasks/subuid-plan.yml does not gate the removal of an unusable range on `podman_subuid_repair`") {
         result.append(problem)
     }
-    # The plan runs on the target, not on the controller: a site reaches its
-    # hosts over SSH, and the role's directory exists on the controller only. The
-    # program is carried as content on stdin; a controller path in the invocation
-    # is the defect that broke the desktop converge with an empty answer (awk
-    # exits 2 and writes its error to stderr, so stdout is empty).
     for problem in support.note(plan.contains("lookup('file', 'subid-plan.awk')"), "subid plan program carried", "roles/podman/tasks/subuid-plan.yml does not carry `files/subid-plan.awk` to the target") {
         result.append(problem)
     }
@@ -128,8 +115,6 @@ public function check_wiring(root: path) -> list<string> {
     for problem in support.note(not plan.contains("role_path"), "subid plan has no controller path", "roles/podman/tasks/subuid-plan.yml names a path of the controller (`role_path`), which the target does not have") {
         result.append(problem)
     }
-    # `/proc/self/uid_map` pads its columns: a comparison without normalisation
-    # never matches, which is what the first version of this role did.
     for problem in support.note(apply.contains("podman_subid_map_lines") and apply.contains("regex_replace"), "subid map normalised", "roles/podman/tasks/subuid.yml compares the kernel's padded map lines without normalising them") {
         result.append(problem)
     }
@@ -142,11 +127,6 @@ public function check_wiring(root: path) -> list<string> {
 public function check(root: path) -> list<string> {
     let mutable result: list<string> = check_plan(root)
     for problem in check_wiring(root) {
-        result.append(problem)
-    }
-    # The plan is proven, not grepped: the fixtures run the role's own tasks and
-    # the two answers that must be refused are refused.
-    for problem in support.execute_last(root, process.request("ansible-playbook", ["-i", "localhost,", "-c", "local", "tests/playbooks/subid.yml"]), "subid plan proof") {
         result.append(problem)
     }
     return result

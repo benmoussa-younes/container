@@ -5,16 +5,27 @@ mapping is in `REUSE.toml`; the full texts are in `LICENSES/`.
 
 ## The product code
 
-Copyright 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>.
+Copyright 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>.
 Licensed under the GNU Affero General Public License, version 3 or later
 (`AGPL-3.0-or-later`). See `LICENSE` and
 `LICENSES/AGPL-3.0-or-later.txt`.
 
 ## The documentation
 
-Copyright 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>.
+Copyright 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>.
 Licensed under Creative Commons Attribution-ShareAlike 4.0 International
 (`CC-BY-SA-4.0`). See `LICENSES/CC-BY-SA-4.0.txt`.
+
+## Names and marks
+
+BitCrafts and Verdant Signal, with the associated logos and visual marks,
+identify the project and its owner. Container is a descriptive product name
+used under the BitCrafts brand and is not claimed as a trademark on its own;
+no trademark registration is claimed. The copyright licences grant permission
+over the code and documentation only; they grant no right to use the
+distinctive names or visual marks as the identity of a fork or derived product,
+to suggest endorsement, or to reproduce the project's brand. See
+`TRADEMARK.md`.
 
 ## Ansible and Debian
 
@@ -28,6 +39,6 @@ image and Debian packages. Those packages stay under their own licences; the
 product neither redistributes modified copies nor relicenses them.
 
 The image installs the Scripts interpreter from its public GitHub release
-(`scripts_0.3.0_amd64.deb`, verified against the release `SHA256SUMS`). Scripts
+(`scripts_0.7.1_amd64.deb`, verified against the release `SHA256SUMS`). Scripts
 is a separate work under the GPL-3.0-or-later; the image neither redistributes
 it as a product nor relicenses it.
