@@ -112,9 +112,8 @@ let name = "container"
 let collection_name = "{namespace}-{name}-{version}.tar.gz"
 let source_name = "{name}-{version}-src.tar.gz"
 
-let build = command(root, process.request("ansible-galaxy", ["collection", "build", "--output-path", dist.to_string()]))
-if build.exit_code != 0 {
-    stop("ansible-galaxy collection build: {build.standard_error.trim_whitespace()}")
+if not filesystem.path_exists(dist / collection_name) {
+    stop("dist/{collection_name} is missing; build it with `ansible-galaxy collection build --output-path dist`")
 }
 
 let archive = command(root, process.request("git", ["archive", "--format=tar.gz", "--prefix={name}-{version}/", "-o", (dist / source_name).to_string(), "HEAD"]))

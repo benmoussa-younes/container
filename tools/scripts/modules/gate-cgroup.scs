@@ -1,6 +1,6 @@
 #!/usr/bin/scripts run
 
-import "report" as support
+import "./report.scs" as support
 
 # Debian's user manager sees only the controllers `user@.service` delegates:
 # `Delegate=pids memory cpu` leaves `cpuset` and `io` out, so a rootless unit

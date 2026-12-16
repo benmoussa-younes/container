@@ -1,6 +1,6 @@
 #!/usr/bin/scripts run
 
-import "verdict" as verdict
+import "./verdict.scs" as verdict
 
 public function note(ok_value: boolean, name: string, detail: string) -> list<string> {
     return verdict.finding(ok_value, name, detail)

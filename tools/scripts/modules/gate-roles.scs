@@ -1,6 +1,6 @@
 #!/usr/bin/scripts run
 
-import "report" as support
+import "./report.scs" as support
 
 public function check(root: path) -> list<string> {
     let files = support.tracked_files(root)
@@ -52,15 +52,6 @@ public function check(root: path) -> list<string> {
         for problem in support.note(roles.contains(name), "role catalog entry", "roles/README.md lists {name}, but no role {name} is in the index") {
             result.append(problem)
         }
-    }
-    for problem in support.execute_last(root, process.request("ansible-playbook", ["-i", "localhost,", "-c", "local", "tests/playbooks/account.yml"]), "account decision proof") {
-        result.append(problem)
-    }
-    for problem in support.execute_last(root, process.request("ansible-playbook", ["-i", "localhost,", "-c", "local", "tests/playbooks/podman.yml"]), "engine defaults proof") {
-        result.append(problem)
-    }
-    for problem in support.execute_last(root, process.request("ansible-playbook", ["-i", "localhost,", "-c", "local", "tests/playbooks/quadlet.yml"]), "quadlet decision proof") {
-        result.append(problem)
     }
     return result
 }

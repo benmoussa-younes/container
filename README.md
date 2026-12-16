@@ -407,9 +407,10 @@ defaults are on. Empty it deliberately if a site needs one.
   vault and hand it to the container through the unit's own mechanism.
 - It waits up to 30 s for `/run/user/<uid>` after enabling linger; a slower host
   fails the run instead of waiting longer.
-- The gate's wiring checks are greps and `--syntax-check` runs, and it runs the
-  role fixtures; the applied paths (subordinate IDs, linger, socket, Quadlet
-  generation) are proven by the sandbox converge, not by the gate.
+- The gate's wiring checks are greps and static reads; the role proof plays and
+  the syntax checks run in CI, and the applied paths (subordinate IDs, linger,
+  socket, Quadlet generation) are proven by the sandbox converge, not by the
+  gate.
 - `--check` cannot report an identifier change (`usermod`, `loginctl`): only a
   real converge proves it, and a real converge is the only proof of idempotence.
 

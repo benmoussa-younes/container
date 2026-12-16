@@ -33,11 +33,11 @@ jobs:
       - name: Install the Scripts interpreter
         run: |
           curl -fsSL -o /tmp/scripts.tar.gz \
-            https://github.com/benmoussa-younes/scripts/releases/download/v0.3.0/scripts_0.3.0_linux-x64.tar.gz
-          echo "ceb83ff59e226644d0b12dbebbfe751145e36118175e055c5e1eead9adb0c7a8  /tmp/scripts.tar.gz" | sha256sum -c -
+            https://github.com/benmoussa-younes/scripts/releases/download/v0.7.1/scripts_0.7.1_linux-x64.tar.gz
+          echo "399c98121ddfb27e61e4886ced0f41a6a3f91ead71b2ee13d6ccecc1e88eb325  /tmp/scripts.tar.gz" | sha256sum -c -
           tar -xzf /tmp/scripts.tar.gz -C /tmp
-          sudo install /tmp/scripts-0.3.0/scripts /usr/local/bin/scripts
-          scripts --version
+          sudo install /tmp/scripts-0.7.1/scripts /usr/local/bin/scripts
+          test "$(scripts --version)" = "scripts 0.7.1"
 
       - name: Install Ansible and the linters
         run: |
@@ -62,17 +62,50 @@ jobs:
       - name: Ansible lint on the whole repository
         run: ansible-lint
 
+      - name: Lint the YAML and the licence map
+        run: |
+          yamllint -c .yamllint roles playbooks inventories tests
+          reuse lint
+
       - name: Check the repository scripts
         run: |
           for script in tools/scripts/binaries/*.scs; do
             scripts check --deny-warnings "$script"
+            scripts format --check "$script"
           done
           for module in tools/scripts/modules/*.scs; do
             scripts check --module --deny-warnings "$module"
+            scripts format --check "$module"
           done
 
+      - name: Check the playbook and inventory syntax
+        run: |
+          for playbook in playbooks/*.yml tests/playbooks/*.yml; do
+            ansible-playbook -i localhost, -c local --syntax-check "$playbook"
+          done
+          for inventory in inventories/example/hosts.yml tests/inventories/sandbox/hosts.yml; do
+            ansible-inventory -i "$inventory" --list >/dev/null
+          done
+
+      - name: Run the role proof plays
+        run: |
+          for playbook in \
+            tests/playbooks/account.yml \
+            tests/playbooks/podman.yml \
+            tests/playbooks/quadlet.yml \
+            tests/playbooks/subid.yml; do
+            ansible-playbook -i localhost, -c local "$playbook"
+          done
+
+      - name: Build the collection
+        run: |
+          mkdir -p dist
+          ansible-galaxy collection build --output-path dist
+          tarball="dist/benmoussa-container-$(cat VERSION).tar.gz"
+          tar -tzf "$tarball" >/dev/null
+
       - name: Gate
-        run: scripts run --no-warnings tools/scripts/binaries/gate.scs --log "$RUNNER_TEMP/gate.log"
+        run: scripts run --no-warnings tools/scripts/binaries/gate.scs self --log "$RUNNER_TEMP/gate.log"
 
       - name: Upload the gate log
         if: always()
@@ -96,9 +129,14 @@ jobs:
         run: |
           pipx install "ansible-core==2.22.*"
           pipx install "ansible-lint==26.11.1"
+          pipx install "yamllint==1.38.0"
+          pipx install "reuse==6.3.0"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Lint
-        run: ansible-lint
+        run: |
+          ansible-lint
+          yamllint -c .yamllint roles playbooks inventories tests
+          reuse lint
 
   syntax:
     runs-on: ubuntu-latest
@@ -115,4 +153,10 @@ jobs:
           pipx install "ansible-core==2.22.*"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Check the syntax
-        run: ansible-playbook -i localhost, -c local playbooks/site.yml --syntax-check
+        run: |
+          for playbook in playbooks/*.yml tests/playbooks/*.yml; do
+            ansible-playbook -i localhost, -c local --syntax-check "$playbook"
+          done
+          for inventory in inventories/example/hosts.yml tests/inventories/sandbox/hosts.yml; do
+            ansible-inventory -i "$inventory" --list >/dev/null
+          done

@@ -1,6 +1,6 @@
 #!/usr/bin/scripts run
 
-import "report" as support
+import "./report.scs" as support
 
 # The base image is built by the site, not here (a container build in CI is a
 # deliberate no-go), so the gate reads what can be read without a builder: the

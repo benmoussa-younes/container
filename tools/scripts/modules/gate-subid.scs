@@ -1,6 +1,6 @@
 #!/usr/bin/scripts run
 
-import "report" as support
+import "./report.scs" as support
 
 # The subordinate ID planner decides what `/etc/subuid` and `/etc/subgid` must
 # say. It is the one piece of the engine the role must get right before it
@@ -142,11 +142,6 @@ public function check_wiring(root: path) -> list<string> {
 public function check(root: path) -> list<string> {
     let mutable result: list<string> = check_plan(root)
     for problem in check_wiring(root) {
-        result.append(problem)
-    }
-    # The plan is proven, not grepped: the fixtures run the role's own tasks and
-    # the two answers that must be refused are refused.
-    for problem in support.execute_last(root, process.request("ansible-playbook", ["-i", "localhost,", "-c", "local", "tests/playbooks/subid.yml"]), "subid plan proof") {
         result.append(problem)
     }
     return result

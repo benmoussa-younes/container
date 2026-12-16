@@ -1,6 +1,6 @@
 #!/usr/bin/scripts run
 
-import "report" as support
+import "./report.scs" as support
 
 public function check(root: path) -> list<string> {
     let shell_files = support.tracked_files(root).filter(file => file.ends_with(".sh") or file.ends_with(".bash"))

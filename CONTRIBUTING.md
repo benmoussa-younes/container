@@ -62,15 +62,19 @@ of comments, after which the rule can return).
 Run from the repository root; a change is not done until it passes:
 
 ```sh
-for script in tools/scripts/binaries/*.scs; do scripts check --deny-warnings "$script"; done
-for module in tools/scripts/modules/*.scs; do scripts check --module --deny-warnings "$module"; done
-scripts run --no-warnings tools/scripts/binaries/gate.scs
+for script in tools/scripts/binaries/*.scs; do scripts check --deny-warnings "$script"; scripts format --check "$script"; done
+for module in tools/scripts/modules/*.scs; do scripts check --module --deny-warnings "$module"; scripts format --check "$module"; done
+mkdir -p dist
+ansible-galaxy collection build --output-path dist
+scripts run --no-warnings tools/scripts/binaries/gate.scs self
 ```
 
-The gate is the single entry point: it runs `ansible-lint`, `yamllint`,
-`reuse lint`, the syntax check, the secret scan, the archive and the proofs.
-The two loops check the Scripts interpreter itself, which the gate does not
-re-enter. `requirements-dev.txt` pins the Python tools (the CI installs them;
+The gate runs the tree, the secret scan, the role contracts, the licence texts,
+the galaxy archive built in `dist/` and the container extras. The linters
+(`ansible-lint`, `yamllint`, `reuse lint`), the syntax checks and the role
+proof plays run in CI, because Scripts 0.7.1 refuses shebang programs. The two
+loops check the Scripts interpreter itself, which the gate does not re-enter.
+`requirements-dev.txt` pins the Python tools (the CI installs them;
 `ansible-core` follows the matrix), and the Scripts release is pinned by URL and
 SHA in the workflows.
 

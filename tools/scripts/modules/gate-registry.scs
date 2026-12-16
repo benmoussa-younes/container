@@ -1,7 +1,7 @@
 #!/usr/bin/scripts run
 
-import "report" as support
-import "git" as git
+import "./report.scs" as support
+import "./git.scs" as git
 
 # One owner of the host-wide `/etc/containers/*.conf.d/99-*-podman.conf` names.
 # The role writes the account's configuration in its home now; both host-wide
