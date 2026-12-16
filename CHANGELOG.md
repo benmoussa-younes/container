@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `TRADEMARK.md` and the `Names and marks` section of `NOTICE` carry the
-  BitCrafts and Verdant Signal brand terms; the contact address is
+  BitCrafts brand terms; the contact address is
   `younes.benmoussa@bit-crafts.com` across the licence metadata, security
   policy and base image header.
 - `.github/CODEOWNERS` names the repository owners.
