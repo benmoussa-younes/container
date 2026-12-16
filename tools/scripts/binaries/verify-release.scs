@@ -1,11 +1,4 @@
 #!/usr/bin/scripts run
-# verify-release.scs — check the assets `release.scs` built.
-#
-#   scripts run tools/scripts/binaries/verify-release.scs
-#   scripts run tools/scripts/binaries/verify-release.scs <directory>
-#
-# It checks the checksums, the collection archive and the source archive. It
-# writes nothing and ends with exactly one VERDICT line.
 
 import "../modules/verdict.scs" as verdict
 import "../modules/repo.scs" as repo
@@ -122,10 +115,6 @@ if filesystem.path_exists(directory / "SHA256SUMS") {
     }
 }
 
-# The maintainer signs `SHA256SUMS` after the workflow built and uploaded it,
-# because only they hold the key and only they can sign the bytes CI produced.
-# A local verification checks the signature when it is there; CI has no key and
-# says so instead of passing silently.
 if filesystem.path_exists(directory / "SHA256SUMS.asc") {
     match process.run(process.request("gpg", ["--verify", "SHA256SUMS.asc", "SHA256SUMS"]).with_working_directory(directory)) {
         ok(completed) => {

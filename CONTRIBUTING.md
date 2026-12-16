@@ -53,9 +53,10 @@ matrix is 2.20 to 2.22; the matrix is the source of truth. It skips
 `name[template]` because role task names intentionally
 carry the loop variable, warns `var-naming[no-role-prefix]` because the
 collection's variables are prefixed by role (`podman_`, `quadlet_`, `account_`)
-rather than by the rule's expected pattern, and `.yamllint` disables
-`comments-indentation` for the legacy comment blocks (the code is being purged
-of comments, after which the rule can return).
+rather than by the rule's expected pattern. The role task files, defaults and
+playbooks carry no explanatory comment; a template or a generated `content:`
+file may carry its rendered header and rationale, and a linter exception is an
+inline `# noqa`.
 
 ## The gate
 

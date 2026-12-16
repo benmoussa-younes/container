@@ -1,23 +1,7 @@
 ---
-# The account's subordinate ID ranges, applied.
-#
-# `subuid-plan.yml` decides; this file writes, and only what the decision names.
-# The repair removes *this account's* unusable ranges and then adds the free
-# block the plan computed; it never touches another account's line.
-#
-# `usermod --add-subuids` appends and checks nothing: it does not read
-# SUB_UID_MIN/MAX/COUNT from `/etc/login.defs`, and it accepts a range another
-# account already holds (measured on shadow 1:4.17.4). Every check that makes the
-# block safe is therefore in the plan, before the first write.
 - name: The subordinate ID ranges are planned before they are written
   ansible.builtin.include_tasks: subuid-plan.yml
 
-# The unusable range goes first. `usermod --del-subuids 100000-106552` deletes
-# the span it names, so adding the wider block first would make it remove part of
-# the new one (measured on shadow 1:4.17.4: 100000:6553 + 100000:65536, then
-# delete 100000-106552, leaves 106553:58983). A run interrupted between the two
-# leaves the account with no subuid, and the next run sees an absent account and
-# adds a block without needing `podman_subuid_repair`.
 - name: The account's unusable uid ranges are removed
   ansible.builtin.command:  # noqa: command-instead-of-module
     argv:
@@ -44,8 +28,6 @@
   changed_when: true
   when: podman_subid_action == 'repair'
 
-# The block goes in only after the range it replaces is gone, because
-# `usermod --del-subuids` deletes the span it names whatever else is there.
 - name: The planned subordinate ID block is declared
   ansible.builtin.command:  # noqa: command-instead-of-module
     argv:
@@ -58,9 +40,6 @@
   when: podman_subid_action in ['add', 'repair']
   changed_when: true
 
-# The account's pause process keeps the mapping it started with; podman's own
-# tutorial names this command, not a service restart, as the way to adopt a new
-# one.
 - name: The account's pause process adopts the new mapping
   ansible.builtin.command:  # noqa: command-instead-of-module
     cmd: podman system migrate
@@ -79,8 +58,6 @@
     - podman_linger | bool
     - podman_subid_action != 'none'
 
-# The kernel is the authority: the file says what was asked, the map says what
-# the engine got. Both maps are read, and both must name the planned block.
 - name: The subordinate ID mapping is read back
   ansible.builtin.command:  # noqa: command-instead-of-module
     cmd: "podman unshare cat {{ item }}"
@@ -101,8 +78,6 @@
   changed_when: false
   when:
     - podman_verify | bool
-    # Without linger the account's runtime directory exists only during a login
-    # session, and `podman unshare` cannot run from an Ansible play.
     - podman_linger | bool
     - not ansible_check_mode
 
@@ -119,8 +94,6 @@
   loop_control:
     label: "{{ item.item }}"
   vars:
-    # `/proc/self/uid_map` pads its three columns, so the lines are normalised
-    # before they are compared with the block the plan promised.
     podman_subid_map_lines: >-
       {{ item.stdout_lines | map('trim') | map('regex_replace', ' +', ' ') | list }}
     podman_subid_chosen: >-
@@ -129,7 +102,5 @@
     podman_subid_expected_line: "1 {{ podman_subid_chosen[0] }} {{ podman_subid_chosen[1] }}"
   when:
     - podman_verify | bool
-    # Without linger the account's runtime directory exists only during a login
-    # session, and `podman unshare` cannot run from an Ansible play.
     - podman_linger | bool
     - not ansible_check_mode

@@ -260,9 +260,6 @@
           - account_uid_holder | length == 0
           - account_gid_holder | length == 0
 
-# The range cases take the other identifier from the host's first free one: a
-# host that already runs the product holds 1500 for its own account, and the
-# fixture must refuse on the range, not on that holder.
 - name: A UID above Debian's static range is refused
   hosts: localhost
   connection: local

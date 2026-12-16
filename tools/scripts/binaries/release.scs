@@ -1,16 +1,4 @@
 #!/usr/bin/scripts run
-# release.scs — build the release assets from a signed tag.
-#
-#   scripts run tools/scripts/binaries/release.scs
-#   scripts run tools/scripts/binaries/release.scs --sign
-#   RELEASE_GPG_KEY=<fingerprint> scripts run ... --sign
-#
-# The tag is a release-manager decision, not a side effect of this script:
-#
-#   git tag -s "v$(cat VERSION)" -m "Container $(cat VERSION)"
-#
-# The script refuses an unclean tree, a missing tag, an unsigned tag or a tag
-# that is not `v<VERSION>`. It writes only under `dist/`.
 
 import "../modules/repo.scs" as repo
 import "../modules/verdict.scs" as verdict

@@ -1,15 +1,4 @@
 ---
-# Proves the decision half of `roles/podman` without root.
-#
-# `subuid-plan.yml` reads `/etc/subuid` and `/etc/subgid` as data: the files are
-# variables, so the fixtures under `tests/fixtures/subid/` exercise the answers a
-# real host produces. The play also proves the refusals, which matter more than
-# the happy path: a conflicting range must fail the run rather than be rewritten.
-#
-# A refusal is proven by catching it and reading the message it carried
-# (`ansible_failed_result.msg`), never by a `fail` placed in the block: a
-# deliberate `fail` would be caught by the same `rescue` and the test would pass
-# even if the role refused nothing.
 - name: A usable range changes nothing
   hosts: localhost
   connection: local
@@ -69,11 +58,6 @@
           - podman_subid_plan[0] == 'PLAN 165536 65536'
           - podman_subid_range == '165536-231071'
 
-# The desktop's files are the state the site's converge hit: the human account
-# and the agent hold the two blocks at and after 100000, the container account
-# holds none, and the plan must name the third. The role's task beneath it is
-# also the one that failed against the remote host, so this play runs it again
-# on the state that host produced.
 - name: The desktop's files plan the third block
   hosts: localhost
   connection: local
@@ -103,8 +87,6 @@
           - podman_subid_plan == ['PLAN 231072 65536']
           - podman_subid_range == '231072-296607'
 
-# The plan of a conflicting range must stop the include, and stop it for that
-# reason: the rescue reads the message the assert carried.
 - name: A conflicting range is refused
   hosts: localhost
   connection: local
@@ -246,9 +228,6 @@
           - "'BADARG base' in podman_subid_base_refusal"
         fail_msg: "{{ podman_subid_base_refusal | default('the include did not fail') }}"
 
-# The apply half must at least render: `check_mode` skips the commands but their
-# arguments are still templated, and a task that indexes a plan the answer does
-# not carry fails the run here, before any host is touched.
 - name: The apply path renders in check mode
   hosts: localhost
   connection: local
@@ -281,10 +260,6 @@
           - podman_subid_action == 'add'
           - podman_subid_range == '165536-231071'
 
-# `/proc/self/uid_map` writes its three columns padded (`         1     100000
-#      65536`); the role normalises them before comparing with the block the plan
-# promised. This play proves the transformation on the exact shape the kernel
-# returns, so a change to the comparison is caught without root.
 - name: The kernel's padded map lines are normalised
   hosts: localhost
   connection: local
@@ -303,9 +278,6 @@
           - "'1 100000 65536' in podman_normalised"
           - podman_kernel_map not in podman_normalised
 
-# The account files are read the same way as the subordinate ones: a host whose
-# accounts come from an identity server is refused too, and `systemd` (the
-# dynamic range Debian fills by default) is not a delegation.
 - name: A host that delegates its accounts is refused
   hosts: localhost
   connection: local

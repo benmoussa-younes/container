@@ -21,8 +21,6 @@ function run_grep(root: path, arguments: list<string>) -> list<string> {
                     }
                 }
             }
-            # A git error is not an empty result: the sentinel line belongs to no
-            # owner, so a failure turns the check red instead of passing.
             return ["! git grep failed ({completed.exit_code}): {completed.standard_error.trim_whitespace()}"]
         }
         error(failure) => {
@@ -67,8 +65,6 @@ public function grep_regex(root: path, pattern: string, paths: list<string>) -> 
     return grep(root, ["--extended-regexp"], pattern, paths)
 }
 
-# `git grep` prints `path:line:text`. A comment cannot write a file, so it is
-# not a writer; a line of another file is.
 public function code_lines(lines: list<string>) -> list<string> {
     let mutable kept: list<string> = []
     for line in lines {
@@ -99,8 +95,6 @@ public function lines_outside_directory(lines: list<string>, directory: string) 
     return outside
 }
 
-# A secret scan must name where the shape is, never the shape: the gate writes
-# this detail to the log, and a log is a file.
 public function locations(lines: list<string>) -> list<string> {
     let mutable kept: list<string> = []
     for line in lines {

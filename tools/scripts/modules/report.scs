@@ -17,8 +17,6 @@ public function read_text(root: path, relative: string) -> string {
     }
 }
 
-# A defect carries the first ten lines that name it, never a whole log: the
-# runner's distilled-output rule applies to the gate's own report too.
 public function first_lines(text: string, limit: integer) -> string {
     let mutable kept: list<string> = []
     for line in text.lines() {
@@ -32,8 +30,6 @@ public function first_lines(text: string, limit: integer) -> string {
     return kept.join("\n")
 }
 
-# A playbook that fails names the reason at the end (`fatal:` and the recap); the
-# head of its output is only the play and task headers.
 public function tail_lines(text: string, limit: integer) -> string {
     let mutable all: list<string> = []
     for line in text.lines() {

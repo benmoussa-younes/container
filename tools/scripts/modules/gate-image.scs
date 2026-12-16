@@ -2,10 +2,6 @@
 
 import "./report.scs" as support
 
-# The base image is built by the site, not here (a container build in CI is a
-# deliberate no-go), so the gate reads what can be read without a builder: the
-# digest the base is pinned to, the labels that name the product and the
-# licence, and the root state. A stale `version` label is what D42 found.
 public function check(root: path) -> list<string> {
     let image = support.read_text(root, "images/base/Containerfile")
     let readme = support.read_text(root, "README.md")
@@ -28,8 +24,6 @@ public function check(root: path) -> list<string> {
     for problem in support.note(readme.contains("--build-arg VERSION"), "base build command passes the version", "README.md: the documented build does not pass VERSION") {
         result.append(problem)
     }
-    # The FROM digest and the label that names it must be the same digest, or
-    # the image claims a base it was not built from.
     let mutable from_digest = ""
     let mutable label_digest = ""
     for line in image.lines() {
@@ -43,8 +37,6 @@ public function check(root: path) -> list<string> {
     for problem in support.note(from_digest.length() > 0 and from_digest == label_digest, "base digest matches its label", "images/base/Containerfile: FROM={from_digest} label={label_digest}") {
         result.append(problem)
     }
-    # Reproducibility is the snapshot pin plus the fixed timestamp; the four
-    # volatile files are purged, and the package set is archived in the image.
     for problem in support.note(image.contains("snapshot.debian.org/archive/debian/") and image.contains("snapshot.debian.org/archive/debian-security/"), "base pinned to a snapshot", "images/base/Containerfile: apt is not pinned to snapshot.debian.org") {
         result.append(problem)
     }
@@ -58,9 +50,6 @@ public function check(root: path) -> list<string> {
     for problem in support.note(refreshed.matches(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$").value_or(false), "base refresh date", "images/base/REFRESHED is not an ISO date: `{refreshed}`") {
         result.append(problem)
     }
-    # The digest is a month-scale dependency: a hard 30-day bound forces the
-    # refresh instead of letting the base drift. Move the constant, not the date,
-    # if the cadence changes.
     let mutable age_ok = false
     match process.run(process.request("date", ["-u", "-d", refreshed, "+%s"])) {
         ok(refreshed_run) => {

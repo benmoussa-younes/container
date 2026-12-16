@@ -75,6 +75,11 @@ detail.
   reads its own change back (the Quadlet role reads every generated unit).
 - No site definition in the product: an image name, a port, a volume or a
   secret belongs in the site inventory.
+- Role task files, defaults and playbooks carry no explanatory comment: the
+  task names, the variable names and `meta/argument_specs.yml` describe the
+  behaviour. A template or a generated `content:` file may carry its `Managed
+  by Ansible` and SPDX header plus the rationale that belongs to the rendered
+  file; a linter exception is an inline `# noqa`.
 - Debian 13 ships Podman 5.4.2: a Quadlet key it does not know (`Umask=`) drops
   the whole unit. Check a new key against the installed version before using it.
 

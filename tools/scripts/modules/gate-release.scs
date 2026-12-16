@@ -31,9 +31,6 @@ function check_version(root: path) -> list<string> {
     return result
 }
 
-# A version is written in four places a reader trusts: `VERSION`,
-# `galaxy.yml`, the README badge and a release link, and the supported-version
-# table of SECURITY.md. A change that bumps one and not the others ships a lie.
 function check_documented_versions(root: path) -> list<string> {
     let version = support.read_text(root, "VERSION").trim_whitespace()
     let components = version.split(".")

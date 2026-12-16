@@ -1,10 +1,4 @@
 ---
-# The rootless Podman engine. No container is created or started here.
-#
-# The edition guard sits outside the `podman_enabled` block on purpose:
-# applying this role to a host declares that the host carries a supported
-# edition, and a site that forgets the value must fail whether or not the
-# engine is selected.
 - name: The host edition this collection installs on is declared
   ansible.builtin.assert:
     that:
@@ -16,9 +10,6 @@
       variables.
     quiet: true
 
-# `podman info` and `podman unshare` need the account's runtime directory,
-# which exists only while its user manager runs: a read-back without linger
-# fails on a host that was configured correctly.
 - name: The engine's read-back needs the account's user manager
   ansible.builtin.assert:
     that:
@@ -33,17 +24,6 @@
 - name: The rootless Podman engine is configured
   when: podman_enabled | bool
   block:
-    # The base is read before the block writes anything: the role names Debian
-    # paths, packages and a kernel setting, so it refuses another base rather
-    # than configuring one. A disabled engine touches only its own drop-in, so
-    # the read sits inside the block.
-    #
-    # The base release is read from `/etc/debian_version`, not from
-    # `ansible_distribution_major_version`: an edition brands `/etc/os-release`
-    # (the Workstation Edition declares its own), and the version fact would read
-    # that branding instead of the release both editions keep as Debian
-    # (measured on a Debian 13 host whose edition brands it:
-    # `/etc/debian_version` = 13.7).
     - name: The base release is read
       ansible.builtin.slurp:
         src: /etc/debian_version
@@ -59,8 +39,6 @@
       check_mode: false
       failed_when: false
 
-    # Quadlet needs cgroup v2, and rootless Podman needs a user namespace. Both are
-    # read here rather than discovered later as a container that never starts.
     - name: The host carries the base this collection supports
       ansible.builtin.assert:
         that:
@@ -120,13 +98,6 @@
              | selectattr('value.1', 'equalto', podman_gid)
              | map(attribute='key') | list | first }}
 
-    # Linger comes before anything that runs as the account: `podman system
-    # migrate` and `podman unshare` need `XDG_RUNTIME_DIR` (`/run/user/<uid>`),
-    # which exists only while the account's user manager runs. A host without
-    # `pam_systemd` in the `sudo` stack does not create it on `become`, so the
-    # role starts the manager itself and waits for the directory (measured on
-    # a Debian 13 host: the commands fail with `lstat … no such file or directory`
-    # until `/run/user/<uid>` exists).
     - name: The user manager may run without a login
       ansible.builtin.command:  # noqa: command-instead-of-module
         cmd: "loginctl enable-linger {{ podman_user }}"
@@ -153,15 +124,8 @@
         group: "{{ item.group }}"
         mode: "{{ item.mode }}"
       loop:
-        # The engine reads the account's configuration before the host-wide
-        # files, and the user file replaces the host-wide one for
-        # `registries.conf` and `policy.json` (`man 5 containers.conf`,
-        # `man 5 containers-registries.conf`, `man 5 containers-policy.json`).
         - { path: "{{ podman_home }}/.config", owner: "{{ podman_user }}", group: "{{ podman_group }}", mode: "0700" }
         - { path: "{{ podman_config_dir }}", owner: "{{ podman_user }}", group: "{{ podman_group }}", mode: "0700" }
-        # The sysctl drop-in is host-wide: a kernel setting has no per-account
-        # form. It may be relocated (a sandbox keeps it under /var/tmp), so its
-        # parent is created here rather than assumed.
         - { path: "{{ podman_userns_sysctl | dirname }}", owner: root, group: root, mode: "0755" }
 
     - name: The user namespace setting rootless Podman needs is declared
@@ -183,8 +147,6 @@
     - name: The sysctl handler runs before the engine is read back
       ansible.builtin.meta: flush_handlers
 
-    # Read even under `--check`: the command only reads, and the value is what
-    # the assert names when it fails.
     - name: The unprivileged user namespace setting is read
       ansible.builtin.command:  # noqa: command-instead-of-module
         cmd: /usr/sbin/sysctl -n kernel.unprivileged_userns_clone
@@ -192,8 +154,6 @@
       changed_when: false
       check_mode: false
 
-    # Skipped under `--check`: the drop-in is not applied there, so the running
-    # value says nothing about the host a real run would leave behind.
     - name: Unprivileged user namespaces are enabled for the engine
       when: not ansible_check_mode
       ansible.builtin.assert:
@@ -205,10 +165,6 @@
           cannot clone its namespace. Check {{ podman_userns_sysctl }} and run
           `/usr/sbin/sysctl --system`.
 
-    # Tagged (here and on the task in `stale.yml`, because a tag on an include
-    # is not inherited) so a fixture can reach the removal with
-    # `--tags registries --check`. A real tag-only run is not supported: the
-    # notified handler needs the account facts that the full role gathers.
     - name: The drop-ins the retired edition roles wrote are removed
       ansible.builtin.include_tasks: stale.yml
       tags: [registries]
