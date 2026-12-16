@@ -4,10 +4,10 @@
 # The container base image.
 #
 #   podman build \
-#     --timestamp 1795392000 \
+#     --timestamp 1797379200 \
 #     --build-arg VERSION="$(cat VERSION)" \
 #     --build-arg REVISION="$(git rev-parse HEAD)" \
-#     --build-arg CREATED="2026-11-23T00:00:00Z" \
+#     --build-arg CREATED="2026-12-16T00:00:00Z" \
 #     -t localhost/benmoussa/container:test images/base
 #
 # The base is Debian's minimal one, pinned by digest and by the snapshot it was
@@ -52,8 +52,8 @@ ENV LANG=C.UTF-8 \
 # `Check-Valid-Until=false` is only safe because the snapshot is immutable; the
 # security suite of an immutable snapshot is otherwise reported as expired.
 RUN sed -i \
-      -e "s|http://deb.debian.org/debian-security|http://snapshot.debian.org/archive/debian-security/20261123T000000Z|" \
-      -e "s|http://deb.debian.org/debian|http://snapshot.debian.org/archive/debian/20261123T000000Z|" \
+      -e "s|http://deb.debian.org/debian-security|http://snapshot.debian.org/archive/debian-security/20261216T000000Z|" \
+      -e "s|http://deb.debian.org/debian|http://snapshot.debian.org/archive/debian/20261216T000000Z|" \
       /etc/apt/sources.list.d/debian.sources \
  && apt-get update -o Acquire::Check-Valid-Until=false \
  && apt-get install -y --no-install-recommends \
@@ -62,8 +62,8 @@ RUN sed -i \
       curl \
       procps \
  && curl -fsSL -o /tmp/scripts.deb \
-      https://github.com/benmoussa-younes/scripts/releases/download/v0.3.0/scripts_0.3.0_amd64.deb \
- && echo "d98fea8b98cc5e6c99b87d6178e91431830786761fcc20334d18e97ae8e64c60  /tmp/scripts.deb" \
+      https://github.com/benmoussa-younes/scripts/releases/download/v0.7.1/scripts_0.7.1_amd64.deb \
+ && echo "3c4a2a16b7ed0741738342e08c8c8bbbe6933087afc988a74753817a71100001  /tmp/scripts.deb" \
       | sha256sum -c - \
  && apt-get install -y --no-install-recommends /tmp/scripts.deb \
  && rm -f /tmp/scripts.deb \

@@ -237,7 +237,7 @@ drop-in; emptying a default removes it everywhere.
 `images/base/Containerfile` is the image the site's containers start from: the
 Debian minimal base pinned by digest and by the `snapshot.debian.org` archive of
 its own build date, TLS roots, `tzdata`, `curl` for healthchecks, `procps`, the
-Scripts interpreter (release 0.3.0, verified against the release's
+Scripts interpreter (release 0.7.1, verified against the release's
 `SHA256SUMS`), one non-root account (`app`, UID 1000), a locked root, no setuid
 bit and no package list. It writes nothing outside a tmpfs, which is what makes
 the read-only defaults of the Quadlet role usable.
@@ -254,10 +254,10 @@ that date together, at most 30 days apart.
 
 ```sh
 podman build \
-  --timestamp 1795392000 \
+  --timestamp 1797379200 \
   --build-arg VERSION="$(cat VERSION)" \
   --build-arg REVISION="$(git rev-parse HEAD)" \
-  --build-arg CREATED="2026-11-23T00:00:00Z" \
+  --build-arg CREATED="2026-12-16T00:00:00Z" \
   -t localhost/benmoussa/container:test images/base
 podman run --rm localhost/benmoussa/container:test sh -c 'id; cat /etc/os-release; head -1 /usr/share/build-manifest.sha256'
 ```

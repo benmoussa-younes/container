@@ -42,10 +42,10 @@ It does not change tracked files.
 The base image is not built by the gate:
 
 ```sh
-podman build --timestamp 1795392000 \
+podman build --timestamp 1797379200 \
   --build-arg VERSION="$(cat VERSION)" \
   --build-arg REVISION="$(git rev-parse HEAD)" \
-  --build-arg CREATED="2026-11-23T00:00:00Z" \
+  --build-arg CREATED="2026-12-16T00:00:00Z" \
   -t localhost/benmoussa/container:test images/base
 ```
 
