@@ -51,26 +51,10 @@ public function check(root: path) -> list<string> {
         result.append(problem)
     }
     let mutable age_ok = false
-    match process.run(process.request("date", ["-u", "-d", refreshed, "+%s"])) {
-        ok(refreshed_run) => {
-            if refreshed_run.exit_code == 0 {
-                match refreshed_run.standard_output.trim_whitespace().parse_integer() {
-                    ok(refreshed_stamp) => {
-                        match process.run(process.request("date", ["-u", "+%s"])) {
-                            ok(now_run) => {
-                                match now_run.standard_output.trim_whitespace().parse_integer() {
-                                    ok(now_value) => {
-                                        age_ok = now_value >= refreshed_stamp and now_value - refreshed_stamp <= 30 * 86400
-                                    }
-                                    error(_failure) => {}
-                                }
-                            }
-                            error(_failure) => {}
-                        }
-                    }
-                    error(_failure) => {}
-                }
-            }
+    match time.parse_iso8601(refreshed + "T00:00:00Z") {
+        ok(refreshed_stamp) => {
+            let now_value = time.unix_seconds()
+            age_ok = now_value >= refreshed_stamp and now_value - refreshed_stamp <= 30 * 86400
         }
         error(_failure) => {}
     }
