@@ -109,11 +109,18 @@ if archive.exit_code != 0 {
     stop("git archive: {archive.standard_error.trim_whitespace()}")
 }
 
-let checksums = command_in(dist, process.request("sha256sum", [collection_name, source_name]))
-if checksums.exit_code != 0 {
-    stop("sha256sum: {checksums.standard_error.trim_whitespace()}")
+let mutable checksum_lines: list<string> = []
+for asset in [collection_name, source_name] {
+    match filesystem.sha256_file(dist / asset) {
+        ok(digest) => {
+            checksum_lines.append(digest + "  " + asset)
+        }
+        error(failure) => {
+            stop("cannot hash {asset}: {failure.kind}")
+        }
+    }
 }
-match filesystem.write_file_overwrite(checksums.standard_output, dist / "SHA256SUMS") {
+match filesystem.write_file_overwrite(checksum_lines.join("\n") + "\n", dist / "SHA256SUMS") {
     ok(_) => {}
     error(failure) => {
         stop("cannot write SHA256SUMS: {failure.kind}")

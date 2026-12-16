@@ -105,12 +105,9 @@ public function is_credential_path(file: string) -> boolean {
 }
 
 public function sha256(root: path, relative: string) -> string {
-    match process.run(process.request("sha256sum", [relative]).with_working_directory(root)) {
-        ok(completed) => {
-            if completed.exit_code == 0 {
-                return completed.standard_output.split(" ").get_at_index(0).value_or("")
-            }
-            return ""
+    match filesystem.sha256_file(root / relative) {
+        ok(digest) => {
+            return digest
         }
         error(_failure) => {
             return ""
