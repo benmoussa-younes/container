@@ -1,0 +1,229 @@
+#!/usr/bin/env -S scripts run
+# SPDX-FileCopyrightText: 2026 Younes BENMOUSSA <younes.benmoussa@pm.me>
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+record Range {
+    file: string,
+    name: string,
+    start: integer,
+    count: integer
+}
+
+record optional_start {
+    found: boolean,
+    value: integer
+}
+
+function read_text(path_value: string) -> string {
+    match filesystem.read_file(path_value.to_path()) {
+        ok(content) => {
+            return content
+        }
+        error(_failure) => {
+            return ""
+        }
+    }
+}
+
+function overlap(a_start: integer, a_end: integer, b_start: integer, b_end: integer) -> boolean {
+    return a_start < b_end and b_start < a_end
+}
+
+function target_ranges(ranges: list<Range>, kind: string, user: string) -> list<Range> {
+    let mutable found: list<Range> = []
+    for entry in ranges {
+        if entry.file == kind and entry.name == user {
+            found.append(entry)
+        }
+    }
+    return found
+}
+
+function free_block(ranges: list<Range>, user: string, base: integer, size: integer) -> optional_start {
+    let mutable k = 0
+    while true {
+        let s = base + k * size
+        if s + size - 1 > 4294967294 {
+            return optional_start(found = false, value = 0)
+        }
+        let e = s + size
+        let mutable jump = k + 1
+        let mutable blocked = false
+        for entry in ranges {
+            if (entry.file == "uid" or entry.file == "gid") and entry.name == user {
+                continue
+            }
+            if overlap(s, e, entry.start, entry.start + entry.count) {
+                blocked = true
+                let after = (entry.start + entry.count - base + size - 1) / size
+                if after > jump {
+                    jump = after
+                }
+            }
+        }
+        if not blocked {
+            return optional_start(found = true, value = s)
+        }
+        k = jump
+    }
+}
+
+function conflict_with(ranges: list<Range>, start: integer, count: integer, kind: string, user: string) -> string {
+    let end = start + count
+    for entry in ranges {
+        if entry.file != kind {
+            continue
+        }
+        if (kind == "uid" or kind == "gid") and entry.name == user {
+            continue
+        }
+        if overlap(start, end, entry.start, entry.start + entry.count) {
+            return entry.name
+        }
+    }
+    return ""
+}
+
+function remove_account_ranges(ranges: list<Range>, user: string) -> unit {
+    for entry in ranges {
+        if (entry.file == "uid" or entry.file == "gid") and entry.name == user {
+            io.write_standard_output_line("REMOVE {entry.file} {entry.start} {entry.count}")
+        }
+    }
+}
+
+function plan_a_range(ranges: list<Range>, user: string, base: integer, size: integer) -> unit {
+    let block = free_block(ranges, user, base, size)
+    if block.found {
+        io.write_standard_output_line("PLAN {block.value} {size}")
+    } else {
+        io.write_standard_output_line("NOFREE")
+    }
+}
+
+function reject(reason: string) -> unit {
+    io.write_standard_output_line("BADARG {reason}")
+    process.exit_with_code(0)
+}
+
+let arguments = process.arguments()
+if arguments.length() < 7 {
+    reject("args")
+}
+let user = arguments.get_at_index(0).value_or("")
+let base_text = arguments.get_at_index(1).value_or("")
+let count_text = arguments.get_at_index(2).value_or("")
+let uid_file = arguments.get_at_index(3).value_or("")
+let gid_file = arguments.get_at_index(4).value_or("")
+let passwd_file = arguments.get_at_index(5).value_or("")
+let group_file = arguments.get_at_index(6).value_or("")
+
+let max_count = 1048576
+let uid_max = 4294967294
+let size = count_text.parse_integer().value_or(0)
+let base = base_text.parse_integer().value_or(0)
+if not user.matches("^[A-Za-z0-9._][A-Za-z0-9._-]*$").value_or(false) or user == "." or user == ".." {
+    reject("name")
+}
+if not count_text.matches("^[0-9]+$").value_or(false) or size < 1 or size > max_count {
+    reject("count")
+}
+if not base_text.matches("^[0-9]+$").value_or(false) or base < 100000 or base + size - 1 > uid_max {
+    reject("base")
+}
+
+let mutable ranges: list<Range> = []
+let file_kinds: list<string> = ["uid", "gid", "passwd", "group"]
+let file_paths: list<string> = [uid_file, gid_file, passwd_file, group_file]
+let mutable index = 0
+while index < file_kinds.length() {
+    let kind = file_kinds.get_at_index(index).value_or("")
+    let source = file_paths.get_at_index(index).value_or("")
+    for line in read_text(source).lines() {
+        let without_cr = line.strip_suffix("\r")
+        let trimmed_start = without_cr.trim_start()
+        if trimmed_start.starts_with("#") or trimmed_start.length() == 0 {
+            continue
+        }
+        let fields = without_cr.split(":")
+        if kind == "uid" or kind == "gid" {
+            if fields.length() != 3 or not fields.get_at_index(1).value_or("").matches("^[0-9]+$").value_or(false) or not fields.get_at_index(2).value_or("").matches("^[0-9]+$").value_or(false) or fields.get_at_index(2).value_or("0").parse_integer().value_or(0) <= 0 {
+                io.write_standard_output_line("BADLINE {kind} {without_cr}")
+                process.exit_with_code(0)
+            }
+            ranges.append(Range(file = kind, name = fields.get_at_index(0).value_or(""), start = fields.get_at_index(1).value_or("0").parse_integer().value_or(0), count = fields.get_at_index(2).value_or("0").parse_integer().value_or(0)))
+            continue
+        }
+        if fields.length() < 3 or not fields.get_at_index(2).value_or("").matches("^[0-9]+$").value_or(false) {
+            io.write_standard_output_line("BADLINE {kind} {without_cr}")
+            process.exit_with_code(0)
+        }
+        ranges.append(Range(file = kind, name = fields.get_at_index(0).value_or(""), start = fields.get_at_index(2).value_or("0").parse_integer().value_or(0), count = 1))
+    }
+    index = index + 1
+}
+
+let uid_ranges = target_ranges(ranges, "uid", user)
+let gid_ranges = target_ranges(ranges, "gid", user)
+let n_uid = uid_ranges.length()
+let n_gid = gid_ranges.length()
+
+if n_uid > 1 or n_gid > 1 {
+    if n_uid > 1 {
+        io.write_standard_output_line("MULTI uid {n_uid}")
+    } else {
+        io.write_standard_output_line("MULTI gid {n_gid}")
+    }
+    remove_account_ranges(ranges, user)
+    plan_a_range(ranges, user, base, size)
+    process.exit_with_code(0)
+}
+if n_uid == 1 and n_gid == 0 {
+    io.write_standard_output_line("HALF gid")
+    remove_account_ranges(ranges, user)
+    plan_a_range(ranges, user, base, size)
+    process.exit_with_code(0)
+}
+if n_uid == 0 and n_gid == 1 {
+    io.write_standard_output_line("HALF uid")
+    remove_account_ranges(ranges, user)
+    plan_a_range(ranges, user, base, size)
+    process.exit_with_code(0)
+}
+if n_uid == 0 and n_gid == 0 {
+    let block = free_block(ranges, user, base, size)
+    if block.found {
+        io.write_standard_output_line("ADD {block.value} {size}")
+        io.write_standard_output_line("PLAN {block.value} {size}")
+    } else {
+        io.write_standard_output_line("NOFREE")
+    }
+    process.exit_with_code(0)
+}
+
+let u_first = uid_ranges.get_at_index(0).value_or(Range(file = "uid", name = "", start = 0, count = 0))
+let g_first = gid_ranges.get_at_index(0).value_or(Range(file = "gid", name = "", start = 0, count = 0))
+if u_first.start != g_first.start or u_first.count != g_first.count {
+    io.write_standard_output_line("MISMATCH {u_first.start} {g_first.start}")
+    remove_account_ranges(ranges, user)
+    plan_a_range(ranges, user, base, size)
+    process.exit_with_code(0)
+}
+let mutable other = conflict_with(ranges, u_first.start, u_first.count, "uid", user)
+if other.length() == 0 {
+    other = conflict_with(ranges, g_first.start, g_first.count, "gid", user)
+}
+if other.length() > 0 {
+    io.write_standard_output_line("CONFLICT {u_first.start} {u_first.count} {other}")
+    remove_account_ranges(ranges, user)
+    plan_a_range(ranges, user, base, size)
+    process.exit_with_code(0)
+}
+if u_first.count < size {
+    io.write_standard_output_line("SMALL {u_first.start} {u_first.count}")
+    remove_account_ranges(ranges, user)
+    plan_a_range(ranges, user, base, size)
+    process.exit_with_code(0)
+}
+io.write_standard_output_line("OK {u_first.start} {u_first.count}")
+process.exit_with_code(0)

@@ -3,7 +3,7 @@
 import "./report.scs" as support
 
 public function check_plan(root: path) -> list<string> {
-    let planner = "roles/podman/files/subid-plan.awk"
+    let planner = "roles/podman/files/subid-plan.scs"
     let cases = [
         "ok|ok|100000|65536|alice|passwd|group|OK 100000 65536",
         "empty|empty|100000|65536|alice|passwd|group|ADD 100000 65536\nPLAN 100000 65536",
@@ -48,15 +48,10 @@ public function check_plan(root: path) -> list<string> {
         let gid = "tests/fixtures/subid/{fixture}.subgid"
         let passwd_file = "tests/fixtures/subid/{passwd_fixture}"
         let group_file = "tests/fixtures/subid/{group}"
-        let request = process.request("awk", [
-            "-f", planner,
-            "-v", "user={user}",
-            "-v", "base={base}",
-            "-v", "count={count}",
-            "-v", "uidfile={uid}",
-            "-v", "gidfile={gid}",
-            "-v", "passwdfile={passwd_file}",
-            "-v", "groupfile={group_file}",
+        let request = process.request((root / planner).to_string(), [
+            user,
+            base,
+            count,
             uid,
             gid,
             passwd_file,
@@ -65,7 +60,7 @@ public function check_plan(root: path) -> list<string> {
         match process.run(request.with_working_directory(root)) {
             ok(completed) => {
                 if completed.exit_code != 0 {
-                    for problem in support.note(false, "subid plan {label}", "awk exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}") {
+                    for problem in support.note(false, "subid plan {label}", "planner exit {completed.exit_code}: {completed.standard_error.trim_whitespace()}") {
                         result.append(problem)
                     }
                 } else {
@@ -76,7 +71,7 @@ public function check_plan(root: path) -> list<string> {
                 }
             }
             error(failure) => {
-                for problem in support.note(false, "subid plan {label}", "cannot run awk: {failure.kind}") {
+                for problem in support.note(false, "subid plan {label}", "cannot run the planner: {failure.kind}") {
                     result.append(problem)
                 }
             }
@@ -106,7 +101,7 @@ public function check_wiring(root: path) -> list<string> {
     for problem in support.note(plan.contains("podman_subuid_repair"), "subid repair declared", "roles/podman/tasks/subuid-plan.yml does not gate the removal of an unusable range on `podman_subuid_repair`") {
         result.append(problem)
     }
-    for problem in support.note(plan.contains("lookup('file', 'subid-plan.awk')"), "subid plan program carried", "roles/podman/tasks/subuid-plan.yml does not carry `files/subid-plan.awk` to the target") {
+    for problem in support.note(plan.contains("lookup('file', 'subid-plan.scs')"), "subid plan program carried", "roles/podman/tasks/subuid-plan.yml does not carry `files/subid-plan.scs` to the target") {
         result.append(problem)
     }
     for problem in support.note(plan.contains("stdin:"), "subid plan program on stdin", "roles/podman/tasks/subuid-plan.yml does not pass the program on stdin") {
