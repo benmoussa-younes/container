@@ -170,6 +170,7 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
+    environment: release
     timeout-minutes: 10
     permissions:
       contents: write

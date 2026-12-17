@@ -97,6 +97,7 @@ detail.
 
 - One branch per task, `work/<slug>`; one concern per commit; English,
   imperative subject; the body says why.
+- Delegated under the skill gates: branch push, auto-merge after a fresh review bound to the head sha with all checks green, signed-tag release and pending-deployment approval per `OWNER.md`; any missing precondition stops for the owner.
 - Commits and tags are GPG-signed. A change lands on `main` only when
   `tools/scripts/binaries/gate.scs` prints `VERDICT: PASS`; a release is the maintainer's decision.
 
