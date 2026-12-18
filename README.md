@@ -10,6 +10,7 @@ Ansible roles that install a rootless Podman engine on Debian, write a site's Qu
 - A reproducible base image pinned by digest, with a locked root, one non-root account and no setuid bit.
 - A capability, not an edition: it reads `container_host_edition` (`server` or `workstation`) and writes no identity.
 - Shipped as the collection `benmoussa.container`.
+- Cgroup delegation uses Debian's `/usr/lib/systemd/system/user@.service` for `cpu memory pids`; the host-scope override is `Delegate=pids memory cpu cpuset io`.
 
 ## Get started
 

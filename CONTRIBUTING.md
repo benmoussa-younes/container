@@ -8,7 +8,7 @@ that promise and passes the gate.
 
 - Read `roles/README.md`: one role per concern, one catalog entry per role.
 - Keep the invariants: rootless only, Debian, systemd end to end,
-  fully-qualified modules, no site data, idempotence. `AGENTS.md` states them.
+  fully-qualified modules, no site data, idempotence. the repository gate states them.
 - A unit definition is the site's, not the product's. A change that adds an
   image name, a port, a volume or a secret belongs in the site repository.
 

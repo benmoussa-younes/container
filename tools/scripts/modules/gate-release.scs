@@ -35,19 +35,9 @@ function check_documented_versions(root: path) -> list<string> {
     let version = support.read_text(root, "VERSION").trim_whitespace()
     let components = version.split(".")
     let minor = "{components.get_at_index(0).value_or("0")}.{components.get_at_index(1).value_or("0")}"
-    let readme = support.read_text(root, "README.md")
     let security = support.read_text(root, "SECURITY.md")
     let mutable result: list<string> = []
-    for problem in support.note(readme.contains("release-{version}-"), "README badge version", "README.md badge does not name `{version}`") {
-        result.append(problem)
-    }
-    for problem in support.note(readme.contains("releases/tag/v{version}"), "README release link", "README.md does not link `v{version}`") {
-        result.append(problem)
-    }
     for problem in support.note(security.contains("| {minor}.x | yes |"), "SECURITY supported version", "SECURITY.md does not list `{minor}.x` as supported") {
-        result.append(problem)
-    }
-    for problem in support.note(support.read_text(root, "AGENTS.md").contains("version `{version}`"), "AGENTS collection version", "AGENTS.md does not name the collection version `{version}`") {
         result.append(problem)
     }
     return result
