@@ -18,6 +18,7 @@ Prerequisites:
 
 - A Debian 13 (trixie) target with SSH access.
 - `ansible-core` 2.20 or later, below 2.23, on the controller.
+- The `scripts` interpreter installed at `/usr/bin/scripts` on the target.
 - A privilege-escalation password; no account holds `NOPASSWD`. The target's host key is in `known_hosts`.
 
 Verify the release checksums and install the collection tarball:

@@ -19,8 +19,9 @@ function read_text(path_value: string) -> string {
         ok(content) => {
             return content
         }
-        error(_failure) => {
-            return ""
+        error(failure) => {
+            io.write_standard_error_line("subid-plan: cannot read {path_value}: {failure.kind}")
+            process.exit_with_code(2)
         }
     }
 }

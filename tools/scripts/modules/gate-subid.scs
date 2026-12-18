@@ -77,6 +77,27 @@ public function check_plan(root: path) -> list<string> {
             }
         }
     }
+    let missing_request = process.request((root / planner).to_string(), [
+        "alice",
+        "100000",
+        "65536",
+        "tests/fixtures/subid/empty.subuid",
+        "tests/fixtures/subid/empty.subgid",
+        "tests/fixtures/subid/missing-passwd",
+        "tests/fixtures/subid/group"
+    ])
+    match process.run(missing_request.with_working_directory(root)) {
+        ok(completed) => {
+            for problem in support.note(completed.exit_code != 0, "subid plan missing file refused", "planner exited 0 when an input file is missing") {
+                result.append(problem)
+            }
+        }
+        error(failure) => {
+            for problem in support.note(false, "subid plan missing file refused", "cannot run the planner: {failure.kind}") {
+                result.append(problem)
+            }
+        }
+    }
     return result
 }
 
