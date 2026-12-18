@@ -12,7 +12,7 @@ SPDX-License-Identifier = "AGPL-3.0-or-later"
 
 # Documentation is content, licensed separately from the code.
 [[annotations]]
-path = ["README.md", "AGENTS.md", "NOTICE", "**/*.md", "CHANGELOG.md"]
+path = ["README.md", "NOTICE", "**/*.md", "CHANGELOG.md"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>"
 SPDX-License-Identifier = "CC-BY-SA-4.0"

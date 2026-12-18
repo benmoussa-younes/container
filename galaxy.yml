@@ -52,8 +52,6 @@ build_ignore:
   - .idea/**
   - docs
   - docs/**
-  - AGENTS.md
-  - "**/AGENTS.md"
   - CONTRIBUTING.md
   - SECURITY.md
   - .gitignore

@@ -38,30 +38,19 @@
       {{ out }}
 
 - name: The subordinate ID plan is computed
-  ansible.builtin.command:  # noqa: command-instead-of-module
+  ansible.builtin.command:
     argv:
-      - awk
-      - -f
+      - /usr/bin/scripts
+      - run
       - "-"
-      - -v
-      - "user={{ podman_user }}"
-      - -v
-      - "base={{ podman_subuid_start | int }}"
-      - -v
-      - "count={{ podman_subuid_count | int }}"
-      - -v
-      - "uidfile={{ podman_subuid_file }}"
-      - -v
-      - "gidfile={{ podman_subgid_file }}"
-      - -v
-      - "passwdfile={{ podman_subid_passwd_file }}"
-      - -v
-      - "groupfile={{ podman_subid_group_file }}"
+      - "{{ podman_user }}"
+      - "{{ podman_subuid_start | int }}"
+      - "{{ podman_subuid_count | int }}"
       - "{{ podman_subuid_file }}"
       - "{{ podman_subgid_file }}"
       - "{{ podman_subid_passwd_file }}"
       - "{{ podman_subid_group_file }}"
-    stdin: "{{ lookup('file', 'subid-plan.awk') }}"
+    stdin: "{{ lookup('file', 'subid-plan.scs') }}"
   register: podman_subid
   changed_when: false
   check_mode: false
@@ -79,8 +68,8 @@
       not be read into a plan (rc {{ podman_subid.rc | default('?') }};
       stdout `{{ podman_subid.stdout | default('') | trim }}`;
       stderr `{{ podman_subid.stderr | default('') | trim }}`).
-      Check that the four files exist and are readable, and that awk is
-      installed.
+      Check that the four files exist and are readable, and that the scripts
+      interpreter is installed.
     quiet: true
   vars:
     podman_subid_answer_lines: "{{ podman_subid.stdout_lines | default([]) }}"

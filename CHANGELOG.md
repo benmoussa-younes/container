@@ -9,10 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `TRADEMARK.md` and the `Names and marks` section of `NOTICE` carry the
-  BitCrafts brand terms; the contact address is
-  `younes.benmoussa@bit-crafts.com` across the licence metadata, security
-  policy and base image header.
+- The licence metadata names the author `Younes BENMOUSSA` and the contact
+  address `younes.benmoussa@bit-crafts.com` across the repository.
 - `.github/CODEOWNERS` names the repository owners.
 - CI runs the collection build, the syntax checks, the role proof plays and
   the linters, and pins Scripts 0.7.1 and `ansible-lint` 26.11.1, `yamllint`

@@ -74,7 +74,7 @@ public function check_required(root: path) -> list<string> {
         "roles/podman/tasks/main.yml",
         "roles/podman/tasks/subuid.yml",
         "roles/podman/tasks/subuid-plan.yml",
-        "roles/podman/files/subid-plan.awk",
+        "roles/podman/files/subid-plan.scs",
         "roles/podman/meta/argument_specs.yml",
         "roles/quadlet/tasks/main.yml",
         "roles/quadlet/meta/argument_specs.yml",
