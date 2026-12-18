@@ -5,6 +5,17 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- `docs`: the Verdant Signal palette name is removed from names and
+  documentation.
+- The legacy brand notice and archive entry are retired; the owner copyright
+  and contact domain remain.
+- The release workflow's publishing job requires the protected `release`
+  environment.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
