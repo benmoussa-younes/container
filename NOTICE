@@ -16,17 +16,6 @@ Copyright 2026 Younes BENMOUSSA <younes.benmoussa@bit-crafts.com>.
 Licensed under Creative Commons Attribution-ShareAlike 4.0 International
 (`CC-BY-SA-4.0`). See `LICENSES/CC-BY-SA-4.0.txt`.
 
-## Names and marks
-
-BitCrafts, with the associated logos and visual marks,
-identifies the project and its owner. Container is a descriptive product name
-used under the BitCrafts brand and is not claimed as a trademark on its own;
-no trademark registration is claimed. The copyright licences grant permission
-over the code and documentation only; they grant no right to use the
-distinctive names or visual marks as the identity of a fork or derived product,
-to suggest endorsement, or to reproduce the project's brand. See
-`TRADEMARK.md`.
-
 ## Ansible and Debian
 
 Ansible is a separate work, installed by the controller. Debian is a separate

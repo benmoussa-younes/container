@@ -60,7 +60,6 @@ public function check(root: path) -> list<string> {
                 "LICENSES/",
                 "README.md",
                 "CHANGELOG.md",
-                "TRADEMARK.md",
                 "VERSION",
                 "LICENSE",
                 "NOTICE",
