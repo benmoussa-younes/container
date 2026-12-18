@@ -7,12 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `podman`: the subuid/subgid plan is rendered by
+  `roles/podman/files/subid-plan.scs`, replacing the AWK planner, with the
+  task, gate and sanity ignores aligned.
+
 ### Changed
 
-- `docs`: the Verdant Signal palette name is removed from names and
+- The Verdant Signal palette name is removed from names, legal notices and
   documentation.
-- The legacy brand notice and archive entry are retired; the owner copyright
-  and contact domain remain.
+- The legacy mark document, brand notice and archive allowance are retired;
+  the owner copyright and contact domain remain.
+- The README is rewritten and the legacy agent instructions are removed.
 - The release workflow's publishing job requires the protected `release`
   environment.
 
@@ -365,6 +372,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The configuration drop-ins are named `99-container-podman.conf`, so the
   collection does not collide with a site's own Podman configuration.
 
+[Unreleased]: https://github.com/benmoussa-younes/container/compare/v0.4.0...HEAD
 [0.4.0]: https://github.com/benmoussa-younes/container/releases/tag/v0.4.0
 [0.3.3]: https://github.com/benmoussa-younes/container/releases/tag/v0.3.3
 [0.3.2]: https://github.com/benmoussa-younes/container/releases/tag/v0.3.2
